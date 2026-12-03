@@ -14177,6 +14177,11 @@
 
   // src/code.ts
   figma.showUI(__html__, { width: 420, height: 640, themeColors: true });
+  var SETTINGS_KEY = "figma2psd-settings";
+  figma.clientStorage.getAsync(SETTINGS_KEY).then((settings) => {
+    if (settings) figma.ui.postMessage({ type: "settings", settings });
+  }).catch(() => {
+  });
   function updateSelection() {
     const selection = figma.currentPage.selection;
     const artboards = [];
@@ -14204,6 +14209,9 @@
   figma.ui.onmessage = async (msg) => {
     if (msg.type === "get-selection") {
       updateSelection();
+    } else if (msg.type === "save-settings") {
+      figma.clientStorage.setAsync(SETTINGS_KEY, msg.settings).catch(() => {
+      });
     } else if (msg.type === "export-psd") {
       try {
         await handleExportPSD(msg.nodeId, msg.scale, msg.exportMode);

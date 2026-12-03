@@ -6,6 +6,16 @@ import { handleExportPSD } from './exporter';
 
 figma.showUI(__html__, { width: 420, height: 640, themeColors: true });
 
+// 用户上次使用的导出设置（倍率 / 图层结构 / ZIP），跨会话记忆
+const SETTINGS_KEY = "figma2psd-settings";
+
+figma.clientStorage
+  .getAsync(SETTINGS_KEY)
+  .then((settings) => {
+    if (settings) figma.ui.postMessage({ type: "settings", settings });
+  })
+  .catch(() => {});
+
 function updateSelection(): void {
   const selection = figma.currentPage.selection;
   const artboards = [];
@@ -44,6 +54,8 @@ updateSelection();
 figma.ui.onmessage = async (msg: any) => {
   if (msg.type === "get-selection") {
     updateSelection();
+  } else if (msg.type === "save-settings") {
+    figma.clientStorage.setAsync(SETTINGS_KEY, msg.settings).catch(() => {});
   } else if (msg.type === "export-psd") {
     try {
       await handleExportPSD(msg.nodeId, msg.scale, msg.exportMode);

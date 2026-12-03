@@ -2,290 +2,1039 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Figma2PSD-Pro</title>
   <!-- 引入 ag-psd 库进行在线 PSD 打包合成（31.x 起完整支持 TySh 文本图层写入） -->
   <script src="https://cdn.jsdelivr.net/npm/ag-psd@31.0.2/dist/bundle.js"></script>
   <style>
+    /* ================================================================
+     * 设计系统（参考 ui-ux-pro-max：Minimalism & Swiss Style）
+     * - 颜色全部走语义令牌，映射到 Figma 主题变量（themeColors: true），
+     *   自动跟随 Figma 亮色/暗色主题；括号内为脱离 Figma 时的兜底值
+     * - 4px 间距网格、统一圆角/动效令牌，组件内不写裸色值
+     * ================================================================ */
     :root {
-      --bg: var(--figma-color-bg, #ffffff);
-      --text: var(--figma-color-text, #333333);
-      --border: var(--figma-color-border, #e5e5e5);
-      --brand: var(--figma-color-bg-brand, #18a0fb);
-      --brand-hover: var(--figma-color-bg-brand-hover, #0d8de3);
-      --secondary-bg: var(--figma-color-bg-secondary, #f5f5f5);
+      --c-bg: var(--figma-color-bg, #ffffff);
+      --c-bg-secondary: var(--figma-color-bg-secondary, #f5f5f5);
+      --c-bg-hover: var(--figma-color-bg-hover, #f0f0f0);
+      --c-bg-pressed: var(--figma-color-bg-pressed, #e6e6e6);
+      --c-bg-selected: var(--figma-color-bg-selected, #e5f4ff);
+      --c-bg-disabled: var(--figma-color-bg-disabled, #d9d9d9);
+      --c-text: var(--figma-color-text, #1e1e1e);
+      --c-text-secondary: var(--figma-color-text-secondary, #5c5c5c);
+      --c-text-tertiary: var(--figma-color-text-tertiary, #737373);
+      --c-text-disabled: var(--figma-color-text-disabled, #8f8f8f);
+      --c-border: var(--figma-color-border, #e6e6e6);
+      --c-brand: var(--figma-color-bg-brand, #0d99ff);
+      --c-brand-hover: var(--figma-color-bg-brand-hover, #007be5);
+      --c-brand-pressed: var(--figma-color-bg-brand-pressed, #0066cc);
+      --c-on-brand: var(--figma-color-text-onbrand, #ffffff);
+      --c-brand-text: var(--figma-color-text-brand, #007be5);
+      --c-focus: var(--figma-color-border-selected, #0d99ff);
+      --c-icon: var(--figma-color-icon, #1e1e1e);
+      --c-icon-secondary: var(--figma-color-icon-secondary, #6b6b6b);
+      --c-success: var(--figma-color-text-success, #008043);
+      --c-success-bg: var(--figma-color-bg-success-tertiary, #e3f9e8);
+      --c-warning: var(--figma-color-text-warning, #a35200);
+      --c-warning-bg: var(--figma-color-bg-warning-tertiary, #fff4d6);
+      --c-danger: var(--figma-color-text-danger, #c4320a);
+      --c-danger-bg: var(--figma-color-bg-danger-tertiary, #ffe9e5);
+
+      --s-1: 4px;
+      --s-2: 8px;
+      --s-3: 12px;
+      --s-4: 16px;
+      --s-5: 20px;
+      --s-6: 24px;
+
+      --r-sm: 4px;
+      --r-md: 6px;
+      --r-lg: 8px;
+
+      --fs-sm: 12px;   /* 最小字号：说明 / 辅助文字 */
+      --fs-md: 13px;   /* 正文 / 控件 */
+      --fs-lg: 14px;   /* 标题 */
+
+      --dur-fast: 120ms;
+      --dur: 180ms;
+      --ease-out: cubic-bezier(0.2, 0, 0, 1);
     }
-    
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    /* hidden 属性优先于组件自身的 display 设置 */
+    [hidden] { display: none !important; }
+
+    html, body { height: 100%; }
+
     body {
-      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       margin: 0;
-      padding: 16px;
-      background-color: var(--bg);
-      color: var(--text);
-      font-size: 12px;
-      box-sizing: border-box;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", Roboto, sans-serif;
+      font-size: var(--fs-md);
+      line-height: 1.5;
+      color: var(--c-text);
+      background: var(--c-bg);
+      -webkit-font-smoothing: antialiased;
       user-select: none;
     }
 
-    h2 {
-      font-size: 14px;
-      margin-top: 0;
-      margin-bottom: 12px;
-      font-weight: 600;
+    button, input { font: inherit; color: inherit; }
+
+    .icon {
+      width: 16px;
+      height: 16px;
+      flex: none;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    /* 键盘焦点：统一 2px 焦点环，仅在键盘操作时出现 */
+    :focus { outline: none; }
+    :focus-visible {
+      outline: 2px solid var(--c-focus);
+      outline-offset: 2px;
+    }
+
+    /* ---------------- 布局 ---------------- */
+    .app {
       display: flex;
+      flex-direction: column;
+      height: 100%;
+    }
+
+    .app-header {
+      display: flex;
+      align-items: center;
+      gap: var(--s-2);
+      padding: var(--s-3) var(--s-4);
+      border-bottom: 1px solid var(--c-border);
+    }
+
+    .app-header .logo {
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border-radius: var(--r-md);
+      background: var(--c-brand);
+      color: var(--c-on-brand);
+    }
+
+    .app-header h1 {
+      margin: 0;
+      font-size: var(--fs-lg);
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .version {
+      margin-left: auto;
+      padding: 0 var(--s-2);
+      border-radius: 999px;
+      border: 1px solid var(--c-border);
+      font-size: var(--fs-sm);
+      color: var(--c-text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .app-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: var(--s-4);
+      display: flex;
+      flex-direction: column;
+      gap: var(--s-5);
+    }
+
+    section { display: flex; flex-direction: column; gap: var(--s-2); }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      gap: var(--s-2);
+      min-height: 24px;
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: var(--fs-md);
+      font-weight: 600;
+    }
+
+    .count {
+      font-size: var(--fs-sm);
+      color: var(--c-text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ---------------- 复选框 ---------------- */
+    input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      margin: 0;
+      flex: none;
+      accent-color: var(--c-brand);
+      cursor: pointer;
+    }
+
+    .select-all {
+      margin-left: auto;
+      display: inline-flex;
       align-items: center;
       gap: 6px;
-    }
-
-    .form-group {
-      margin-bottom: 14px;
-    }
-
-    label {
-      display: block;
-      margin-bottom: 6px;
-      font-weight: 500;
-      color: #666;
-    }
-
-    select, input[type="text"] {
-      width: 100%;
-      padding: 8px;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-      background: var(--bg);
-      color: var(--text);
-      box-sizing: border-box;
-      font-size: 12px;
-      outline: none;
-    }
-
-    select:focus {
-      border-color: var(--brand);
-    }
-
-    .row {
-      display: flex;
-      gap: 10px;
-    }
-
-    .row .form-group {
-      flex: 1;
-    }
-
-    .btn {
-      width: 100%;
-      padding: 10px;
-      border: none;
-      border-radius: 6px;
-      background-color: var(--brand);
-      color: white;
-      font-weight: 600;
-      font-size: 13px;
+      min-height: 24px;
+      padding: 0 var(--s-1);
+      border-radius: var(--r-sm);
+      font-size: var(--fs-sm);
+      color: var(--c-text-secondary);
       cursor: pointer;
-      transition: background 0.2s;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      gap: 8px;
+      transition: background-color var(--dur-fast) var(--ease-out);
     }
+    .select-all:hover { background: var(--c-bg-hover); }
 
-    .btn:hover {
-      background-color: var(--brand-hover);
-    }
-
-    .btn:disabled {
-      background-color: #ccc;
-      cursor: not-allowed;
-    }
-
+    /* ---------------- 画板列表 ---------------- */
     .artboard-list {
-      max-height: 168px;
+      list-style: none;
+      margin: 0;
+      padding: var(--s-1);
+      max-height: 200px;
       overflow-y: auto;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 4px 0;
+      border: 1px solid var(--c-border);
+      border-radius: var(--r-lg);
     }
 
-    .artboard-item, .check-row {
+    .artboard-item {
       display: flex;
       align-items: center;
-      gap: 8px;
-      padding: 5px 10px;
+      gap: var(--s-2);
+      min-height: 32px;
+      padding: var(--s-1) var(--s-2);
+      border-radius: var(--r-md);
       cursor: pointer;
-      font-weight: normal;
-      color: var(--text);
-      margin: 0;
+      transition: background-color var(--dur-fast) var(--ease-out);
     }
+    .artboard-item:hover { background: var(--c-bg-hover); }
+    .artboard-item:has(input:checked) { background: var(--c-bg-selected); }
 
-    .artboard-item:hover {
-      background: var(--secondary-bg);
-    }
-
-    .artboard-item span {
+    .artboard-item .name {
+      flex: 1;
+      min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
 
-    .list-header {
-      display: flex;
-      justify-content: space-between;
+    .artboard-item .meta {
+      display: inline-flex;
       align-items: center;
-      margin-bottom: 6px;
+      gap: 6px;
+      flex: none;
+      font-size: var(--fs-sm);
+      color: var(--c-text-secondary);
+      font-variant-numeric: tabular-nums;
     }
 
-    .list-header label {
-      margin: 0;
+    .badge {
+      padding: 0 6px;
+      border-radius: var(--r-sm);
+      background: var(--c-bg-secondary);
+      font-size: var(--fs-sm);
+      line-height: 18px;
+      color: var(--c-text-secondary);
     }
 
-    .check-row {
-      padding: 0;
-      margin-bottom: 12px;
-    }
-
+    /* ---------------- 空状态 ---------------- */
     .empty-state {
-      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: var(--s-2);
+      padding: var(--s-6) var(--s-4);
       text-align: center;
-      background: var(--secondary-bg);
-      border-radius: 8px;
-      color: #777;
-      margin-bottom: 14px;
+      border: 1px dashed var(--c-border);
+      border-radius: var(--r-lg);
+      color: var(--c-text-secondary);
+    }
+    .empty-state .empty-icon {
+      display: grid;
+      place-items: center;
+      width: 40px;
+      height: 40px;
+      border-radius: 999px;
+      background: var(--c-bg-secondary);
+      color: var(--c-icon-secondary);
+    }
+    .empty-state .empty-icon .icon { width: 20px; height: 20px; }
+    .empty-state strong {
+      font-weight: 600;
+      color: var(--c-text);
+    }
+    .empty-state p { margin: 0; font-size: var(--fs-sm); max-width: 280px; }
+
+    /* ---------------- 设置项 ---------------- */
+    fieldset {
+      margin: 0;
+      padding: 0;
+      border: 0;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: var(--s-4);
+    }
+    fieldset:disabled { opacity: 0.5; }
+    fieldset:disabled * { cursor: not-allowed !important; }
+
+    .field { display: flex; flex-direction: column; gap: 6px; }
+
+    .field-label {
+      font-size: var(--fs-sm);
+      font-weight: 500;
+      color: var(--c-text-secondary);
     }
 
-    .progress-container {
-      margin-top: 14px;
-      display: none;
+    .helper {
+      margin: 0;
+      font-size: var(--fs-sm);
+      color: var(--c-text-tertiary);
     }
 
-    .progress-bar {
+    /* 分段控件（单选组） */
+    .segmented {
+      display: grid;
+      grid-auto-columns: 1fr;
+      grid-auto-flow: column;
+      gap: 2px;
+      padding: 2px;
+      border-radius: var(--r-md);
+      background: var(--c-bg-secondary);
+    }
+    .segmented label { position: relative; display: block; cursor: pointer; }
+    .segmented input {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      margin: 0;
+      cursor: pointer;
+    }
+    .segmented span {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 28px;
+      padding: 0 var(--s-2);
+      border-radius: var(--r-sm);
+      font-size: var(--fs-sm);
+      font-weight: 500;
+      color: var(--c-text-secondary);
+      white-space: nowrap;
+      transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+    }
+    .segmented label:hover span { color: var(--c-text); }
+    .segmented input:checked + span {
+      background: var(--c-bg);
+      color: var(--c-text);
+      box-shadow: 0 0 0 1px var(--c-border), 0 1px 2px rgba(0, 0, 0, 0.08);
+    }
+    .segmented input:focus-visible + span {
+      outline: 2px solid var(--c-focus);
+      outline-offset: 0;
+    }
+    .segmented small {
+      font-size: var(--fs-sm);
+      font-weight: 400;
+      color: var(--c-text-tertiary);
+    }
+
+    /* 开关 */
+    .switch-row {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--s-3);
+      cursor: pointer;
+    }
+    .switch-row .text { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+    .switch-row .title { font-weight: 500; }
+    .switch {
+      position: relative;
+      flex: none;
+      width: 32px;
+      height: 18px;
+      margin-top: 2px;
+    }
+    .switch input {
+      position: absolute;
+      inset: 0;
       width: 100%;
-      height: 6px;
-      background-color: #e0e0e0;
-      border-radius: 3px;
-      overflow: hidden;
-      margin-top: 6px;
+      height: 100%;
+      margin: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+    .switch .track {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      background: var(--c-bg-disabled);
+      transition: background-color var(--dur) var(--ease-out);
+      pointer-events: none;
+    }
+    .switch .track::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 14px;
+      height: 14px;
+      border-radius: 999px;
+      background: #ffffff;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+      transition: transform var(--dur) var(--ease-out);
+    }
+    .switch input:checked + .track { background: var(--c-brand); }
+    .switch input:checked + .track::after { transform: translateX(14px); }
+    .switch input:focus-visible + .track {
+      outline: 2px solid var(--c-focus);
+      outline-offset: 2px;
+    }
+    .switch-row.is-disabled { cursor: not-allowed; }
+    .switch-row.is-disabled .title { color: var(--c-text-disabled); }
+    .switch input:disabled { cursor: not-allowed; }
+    .switch input:disabled + .track { opacity: 0.5; }
+
+    /* ---------------- 结果提示 ---------------- */
+    .alert {
+      display: flex;
+      gap: var(--s-2);
+      padding: var(--s-3);
+      border-radius: var(--r-lg);
+      background: var(--c-bg-secondary);
+      animation: fade-in var(--dur) var(--ease-out);
+    }
+    .alert[hidden] { display: none; }
+    .alert > .icon { margin-top: 2px; }
+    .alert .content { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s-1); }
+    .alert .title { margin: 0; font-weight: 600; }
+    .alert .desc { margin: 0; font-size: var(--fs-sm); color: var(--c-text-secondary); }
+    .alert ul {
+      margin: 0;
+      padding-left: var(--s-4);
+      font-size: var(--fs-sm);
+      color: var(--c-text-secondary);
+      word-break: break-all;
+      user-select: text;
+    }
+    .alert .actions { display: flex; gap: var(--s-2); margin-top: var(--s-1); }
+    .alert.success { background: var(--c-success-bg); }
+    .alert.success > .icon { color: var(--c-success); }
+    .alert.warning { background: var(--c-warning-bg); }
+    .alert.warning > .icon { color: var(--c-warning); }
+    .alert.danger { background: var(--c-danger-bg); }
+    .alert.danger > .icon { color: var(--c-danger); }
+    .alert.info > .icon { color: var(--c-icon-secondary); }
+
+    /* ---------------- 按钮 ---------------- */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--s-2);
+      min-height: 36px;
+      padding: 0 var(--s-4);
+      border: 1px solid transparent;
+      border-radius: var(--r-md);
+      font-size: var(--fs-md);
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
+    }
+    .btn:active:not(:disabled) { transform: scale(0.98); }
+    .btn:disabled { cursor: not-allowed; }
+
+    .btn-primary {
+      flex: 1;
+      background: var(--c-brand);
+      color: var(--c-on-brand);
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--c-brand-hover); }
+    .btn-primary:active:not(:disabled) { background: var(--c-brand-pressed); }
+    .btn-primary:disabled:not(.is-loading) {
+      background: var(--c-bg-disabled);
+      color: var(--c-text-disabled);
+    }
+    .btn-primary.is-loading { opacity: 0.85; cursor: progress; }
+
+    .btn-secondary {
+      background: transparent;
+      border-color: var(--c-border);
+      color: var(--c-text);
+    }
+    .btn-secondary:hover:not(:disabled) { background: var(--c-bg-hover); }
+    .btn-secondary:disabled { color: var(--c-text-disabled); }
+
+    .btn-link {
+      min-height: 24px;
+      padding: 0 var(--s-1);
+      margin-left: calc(var(--s-1) * -1);
+      border: 0;
+      background: transparent;
+      font-size: var(--fs-sm);
+      font-weight: 500;
+      color: var(--c-brand-text);
+    }
+    .btn-link:hover { text-decoration: underline; }
+
+    .icon-btn {
+      display: grid;
+      place-items: center;
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border: 0;
+      border-radius: var(--r-sm);
+      background: transparent;
+      color: var(--c-icon-secondary);
+      cursor: pointer;
+      transition: background-color var(--dur-fast) var(--ease-out);
+    }
+    .icon-btn:hover { background: rgba(0, 0, 0, 0.06); color: var(--c-icon); }
+
+    .spinner {
+      width: 14px;
+      height: 14px;
+      border-radius: 999px;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
+      animation: spin 0.8s linear infinite;
+    }
+    .spinner[hidden] { display: none; }
+
+    /* ---------------- 底部操作栏 ---------------- */
+    .action-bar {
+      display: flex;
+      flex-direction: column;
+      gap: var(--s-3);
+      padding: var(--s-3) var(--s-4) var(--s-4);
+      border-top: 1px solid var(--c-border);
+      background: var(--c-bg);
     }
 
+    .progress-block { display: flex; flex-direction: column; gap: 6px; }
+    .progress-block[hidden] { display: none; }
+    .progress-meta {
+      display: flex;
+      align-items: baseline;
+      gap: var(--s-2);
+    }
+    .progress-title {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 500;
+    }
+    .progress-pct {
+      font-size: var(--fs-sm);
+      color: var(--c-text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+    .progress-detail {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: var(--fs-sm);
+      color: var(--c-text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+    .progress-track {
+      height: 4px;
+      overflow: hidden;
+      border-radius: 999px;
+      background: var(--c-bg-secondary);
+    }
     .progress-fill {
       height: 100%;
-      width: 0%;
-      background-color: var(--brand);
-      transition: width 0.2s;
+      background: var(--c-brand);
+      transform: scaleX(0);
+      transform-origin: left center;
+      transition: transform 240ms var(--ease-out);
     }
 
-    .status-text {
-      font-size: 11px;
-      color: #666;
-      margin-top: 4px;
+    .buttons { display: flex; gap: var(--s-2); }
+
+    /* ---------------- 使用提示 ---------------- */
+    .help {
+      border: 1px solid var(--c-border);
+      border-radius: var(--r-lg);
+    }
+    .help summary {
+      display: flex;
+      align-items: center;
+      gap: var(--s-2);
+      min-height: 36px;
+      padding: 0 var(--s-3);
+      list-style: none;
+      font-weight: 500;
+      color: var(--c-text-secondary);
+      cursor: pointer;
+      border-radius: var(--r-lg);
+      transition: background-color var(--dur-fast) var(--ease-out);
+    }
+    .help summary::-webkit-details-marker { display: none; }
+    .help summary:hover { background: var(--c-bg-hover); }
+    .help summary .chevron {
+      margin-left: auto;
+      transition: transform var(--dur) var(--ease-out);
+    }
+    .help[open] summary .chevron { transform: rotate(180deg); }
+    .help ul {
+      list-style: none;
+      margin: 0;
+      padding: var(--s-1) var(--s-3) var(--s-3);
+      display: flex;
+      flex-direction: column;
+      gap: var(--s-3);
+    }
+    .help li {
+      display: flex;
+      gap: var(--s-2);
+      font-size: var(--fs-sm);
+      color: var(--c-text-secondary);
+      user-select: text;
+    }
+    .help li .icon { margin-top: 1px; color: var(--c-icon-secondary); }
+    .help b { font-weight: 600; color: var(--c-text); }
+    code {
+      padding: 0 4px;
+      border-radius: var(--r-sm);
+      background: var(--c-bg-secondary);
+      font-family: "SF Mono", Menlo, Consolas, monospace;
+      font-size: 11.5px;
       word-break: break-all;
     }
 
-    .footer-tip {
-      margin-top: 16px;
-      font-size: 11px;
-      color: #888;
-      line-height: 1.4;
-      border-top: 1px solid var(--border);
-      padding-top: 10px;
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes fade-in {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: none; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+      .spinner { animation: spin 1.6s linear infinite !important; }
     }
   </style>
 </head>
 <body>
+  <!-- 图标：Lucide 风格线性 SVG（24 网格 / 1.75 描边），统一图标族，不使用 emoji -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></symbol>
+      <symbol id="i-frame" viewBox="0 0 24 24"><line x1="22" x2="2" y1="6" y2="6"/><line x1="22" x2="2" y1="18" y2="18"/><line x1="6" x2="6" y1="2" y2="22"/><line x1="18" x2="18" y1="2" y2="22"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></symbol>
+      <symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+      <symbol id="i-x-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+      <symbol id="i-type" viewBox="0 0 24 24"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" x2="15" y1="20" y2="20"/><line x1="12" x2="12" y1="4" y2="20"/></symbol>
+      <symbol id="i-merge" viewBox="0 0 24 24"><path d="m8 6 4-4 4 4"/><path d="M12 2v10.3a4 4 0 0 1-1.172 2.872L4 22"/><path d="m20 22-5-5"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+      <symbol id="i-file-text" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/></symbol>
+      <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></symbol>
+      <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+    </defs>
+  </svg>
 
-  <h2>🎨 Figma2PSD-Pro <span style="font-weight:400;color:#888;font-size:11px">v1.5.1</span></h2>
+  <div class="app">
+    <header class="app-header">
+      <span class="logo" aria-hidden="true"><svg class="icon"><use href="#i-layers"/></svg></span>
+      <h1>Figma2PSD Pro</h1>
+      <span class="version" id="version-label"></span>
+    </header>
 
-  <div id="selection-container">
-    <div class="empty-state" id="empty-state">
-      请在 Figma 中选择需要导出的画板 (Frame / Component / Group)
-    </div>
+    <main class="app-body">
+      <!-- 画板选择 -->
+      <section aria-labelledby="sec-artboards">
+        <div class="section-head">
+          <h2 class="section-title" id="sec-artboards">导出画板</h2>
+          <span class="count" id="selected-count"></span>
+          <label class="select-all" id="select-all-row" hidden>
+            <input type="checkbox" id="select-all" checked>
+            全选
+          </label>
+        </div>
 
-    <div class="form-group" id="artboard-select-group" style="display: none;">
-      <div class="list-header">
-        <label>目标导出画板（可多选，每个画板导出一个 PSD）：</label>
-        <label class="check-row" style="margin:0"><input type="checkbox" id="select-all" checked> 全选</label>
+        <div class="empty-state" id="empty-state">
+          <span class="empty-icon" aria-hidden="true"><svg class="icon"><use href="#i-frame"/></svg></span>
+          <strong>尚未选择画板</strong>
+          <p>在画布中选中 Frame、Component、Section 或 Group，每个画板导出为一个 PSD 文件</p>
+        </div>
+
+        <ul class="artboard-list" id="artboard-list" aria-label="可导出的画板" hidden></ul>
+      </section>
+
+      <!-- 导出设置 -->
+      <section aria-labelledby="sec-settings">
+        <div class="section-head">
+          <h2 class="section-title" id="sec-settings">导出设置</h2>
+        </div>
+        <fieldset id="settings">
+          <div class="field" role="radiogroup" aria-labelledby="scale-label" aria-describedby="scale-help">
+            <span class="field-label" id="scale-label">导出倍率</span>
+            <div class="segmented">
+              <label><input type="radio" name="scale" value="1"><span>1x <small>原始</small></span></label>
+              <label><input type="radio" name="scale" value="2" checked><span>2x <small>高清</small></span></label>
+              <label><input type="radio" name="scale" value="3"><span>3x <small>超清</small></span></label>
+            </div>
+            <p class="helper" id="scale-help">PSD 画布尺寸 = 画板尺寸 × 倍率</p>
+          </div>
+
+          <div class="field" role="radiogroup" aria-labelledby="mode-label" aria-describedby="mode-help">
+            <span class="field-label" id="mode-label">图层结构</span>
+            <div class="segmented">
+              <label><input type="radio" name="mode" value="hierarchical" checked><span>保持组层级</span></label>
+              <label><input type="radio" name="mode" value="flat"><span>平铺图层</span></label>
+            </div>
+            <p class="helper" id="mode-help">保持 Figma 中的组 / 文件夹嵌套关系</p>
+          </div>
+
+          <label class="switch-row" id="zip-row">
+            <span class="text">
+              <span class="title">打包为 ZIP</span>
+              <span class="helper" id="zip-help">多个画板合并为一个压缩包下载，避免浏览器拦截多文件下载</span>
+            </span>
+            <span class="switch">
+              <input type="checkbox" role="switch" id="zip-check" aria-describedby="zip-help">
+              <span class="track" aria-hidden="true"></span>
+            </span>
+          </label>
+        </fieldset>
+      </section>
+
+      <!-- 导出结果（成功 / 部分失败 / 失败 / 已取消） -->
+      <div class="alert" id="result" role="status" aria-live="polite" hidden></div>
+
+      <!-- 使用提示（默认收起，减少主界面干扰） -->
+      <details class="help">
+        <summary>
+          <svg class="icon" aria-hidden="true"><use href="#i-help"/></svg>
+          使用提示
+          <svg class="icon chevron" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+        </summary>
+        <ul>
+          <li>
+            <svg class="icon" aria-hidden="true"><use href="#i-type"/></svg>
+            <span>文本图层写入原生 PSD 文字描述符，在 Photoshop 中可<b>双击直接编辑</b>，同时附带栅格预览像素。</span>
+          </li>
+          <li>
+            <svg class="icon" aria-hidden="true"><use href="#i-merge"/></svg>
+            <span>组 / 组件实例 / 画板命名以 <code>-合并</code> 结尾时，会被整体<b>栅格化为一张位图图层</b>（图层名自动去掉「-合并」）。</span>
+          </li>
+          <li>
+            <svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>
+            <span>Photoshop 编辑文字前会提示「更新文字图层」，可运行 <code>photoshop-scripts/update-text-layers.jsx</code> 批量预先更新（见 README）。</span>
+          </li>
+        </ul>
+      </details>
+    </main>
+
+    <footer class="action-bar">
+      <div class="progress-block" id="progress-block" hidden>
+        <div class="progress-meta">
+          <span class="progress-title" id="progress-title">准备导出…</span>
+          <span class="progress-pct" id="progress-pct">0%</span>
+        </div>
+        <div class="progress-track" id="progress-track" role="progressbar" aria-labelledby="progress-title" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="progress-fill" id="progress-fill"></div>
+        </div>
+        <div class="progress-detail" id="progress-detail" aria-live="polite"></div>
       </div>
-      <div class="artboard-list" id="artboard-list"></div>
-    </div>
-  </div>
-
-  <div class="row">
-    <div class="form-group">
-      <label for="scale-select">导出倍率：</label>
-      <select id="scale-select">
-        <option value="1">1x (原始尺寸)</option>
-        <option value="2" selected>2x (高清)</option>
-        <option value="3">3x (超清)</option>
-      </select>
-    </div>
-    <div class="form-group">
-      <label for="mode-select">图层结构：</label>
-      <select id="mode-select">
-        <option value="hierarchical">保持组/文件夹层级</option>
-        <option value="flat">平铺为独立图层</option>
-      </select>
-    </div>
-  </div>
-
-  <label class="check-row"><input type="checkbox" id="zip-check"> 打包成一个 ZIP 下载（浏览器拦截多个文件下载时勾选）</label>
-
-  <button class="btn" id="export-btn" disabled>导出 PSD 文件</button>
-
-  <div class="progress-container" id="progress-container">
-    <div class="status-text" id="status-text">准备导出...</div>
-    <a href="#" id="diag-link" style="display:none;font-size:11px;">下载诊断日志（导出结果不对时发给开发者）</a>
-    <div class="progress-bar">
-      <div class="progress-fill" id="progress-fill"></div>
-    </div>
-  </div>
-
-  <div class="footer-tip">
-    💡 文本图层使用原生 PSD TySh 描述符（Photoshop 中可双击编辑），并附带栅格预览像素。<br>
-    🧩 组/组件实例/画板命名以「-合并」结尾时，导出时将整组栅格化为一张位图图层（图层名自动去掉「-合并」）。<br>
-    🔄 Photoshop 编辑文字前会提示「更新文字图层」，可用项目中的 photoshop-scripts/update-text-layers.jsx 批量预先更新（见 README）。
+      <div class="buttons">
+        <button type="button" class="btn btn-secondary" id="cancel-btn" hidden>取消</button>
+        <button type="button" class="btn btn-primary" id="export-btn" disabled title="Ctrl / ⌘ + Enter">
+          <span class="spinner" id="export-spinner" aria-hidden="true" hidden></span>
+          <svg class="icon" id="export-icon" aria-hidden="true"><use href="#i-download"/></svg>
+          <span id="export-label">请先选择画板</span>
+        </button>
+      </div>
+    </footer>
   </div>
 
   <script>
-    const artboardList = document.getElementById('artboard-list');
-    const selectAll = document.getElementById('select-all');
-    const zipCheck = document.getElementById('zip-check');
-    const artboardGroup = document.getElementById('artboard-select-group');
-    const emptyState = document.getElementById('empty-state');
-    const exportBtn = document.getElementById('export-btn');
-    const scaleSelect = document.getElementById('scale-select');
-    const modeSelect = document.getElementById('mode-select');
-    const progressContainer = document.getElementById('progress-container');
-    const progressFill = document.getElementById('progress-fill');
-    const statusText = document.getElementById('status-text');
+    const VERSION = 'v1.6.0';
+    const $ = (id) => document.getElementById(id);
+
+    const artboardList = $('artboard-list');
+    const selectAll = $('select-all');
+    const selectAllRow = $('select-all-row');
+    const selectedCount = $('selected-count');
+    const emptyState = $('empty-state');
+    const settingsFieldset = $('settings');
+    const zipCheck = $('zip-check');
+    const zipRow = $('zip-row');
+    const zipHelp = $('zip-help');
+    const modeHelp = $('mode-help');
+    const exportBtn = $('export-btn');
+    const exportLabel = $('export-label');
+    const exportIcon = $('export-icon');
+    const exportSpinner = $('export-spinner');
+    const cancelBtn = $('cancel-btn');
+    const progressBlock = $('progress-block');
+    const progressTitle = $('progress-title');
+    const progressPct = $('progress-pct');
+    const progressTrack = $('progress-track');
+    const progressFill = $('progress-fill');
+    const progressDetail = $('progress-detail');
+    const resultEl = $('result');
+
+    $('version-label').textContent = VERSION;
+
+    const TYPE_LABEL = { FRAME: 'Frame', COMPONENT: '组件', INSTANCE: '实例', SECTION: 'Section', GROUP: 'Group' };
+    const MODE_HELP = {
+      hierarchical: '保持 Figma 中的组 / 文件夹嵌套关系',
+      flat: '所有图层平铺在同一层级，不创建图层组'
+    };
 
     let currentArtboards = [];
 
     // ---- 批量导出队列：一次只处理一个画板，生成并下载后再处理下一个（避免内存叠加）----
-    let batch = null; // { queue: [{id,name}], index, scale, mode, zip, files: [], failed: [], usedNames: Set }
+    // { queue: [{id,name}], index, scale, mode, zip, files: [], failed: [], usedNames: Set, frac, cancelled }
+    let batch = null;
+    let diagLog = [];
 
+    // ---------------- 设置（倍率 / 图层结构 / ZIP）持久化到 figma.clientStorage ----------------
+    function getRadio(name) {
+      const el = document.querySelector(`input[name="${name}"]:checked`);
+      return el ? el.value : null;
+    }
+
+    function setRadio(name, value) {
+      const el = document.querySelector(`input[name="${name}"][value="${value}"]`);
+      if (el) el.checked = true;
+    }
+
+    function applySettings(s) {
+      if (!s) return;
+      if (s.scale) setRadio('scale', String(s.scale));
+      if (s.mode) setRadio('mode', s.mode);
+      if (typeof s.zip === 'boolean') zipCheck.checked = s.zip;
+      modeHelp.textContent = MODE_HELP[getRadio('mode')] || '';
+    }
+
+    function saveSettings() {
+      modeHelp.textContent = MODE_HELP[getRadio('mode')] || '';
+      parent.postMessage({
+        pluginMessage: { type: 'save-settings', settings: { scale: getRadio('scale'), mode: getRadio('mode'), zip: zipCheck.checked } }
+      }, '*');
+    }
+
+    settingsFieldset.addEventListener('change', saveSettings);
+
+    // ---------------- 画板列表 ----------------
     function getCheckedIds() {
       return Array.from(artboardList.querySelectorAll('input[type=checkbox]:checked')).map(el => el.value);
     }
 
-    function refreshExportButton() {
-      const n = getCheckedIds().length;
-      exportBtn.disabled = !!batch || n === 0;
-      exportBtn.textContent = n > 1 ? `导出 ${n} 个 PSD 文件` : '导出 PSD 文件';
-      const boxes = artboardList.querySelectorAll('input[type=checkbox]');
-      selectAll.checked = boxes.length > 0 && n === boxes.length;
-      selectAll.indeterminate = n > 0 && n < boxes.length;
+    function renderArtboards() {
+      const hasItems = currentArtboards.length > 0;
+      emptyState.hidden = hasItems;
+      artboardList.hidden = !hasItems;
+      selectAllRow.hidden = !hasItems;
+
+      // 保留之前取消勾选的状态；新出现的画板默认勾选
+      const unchecked = new Set(Array.from(artboardList.querySelectorAll('input[type=checkbox]:not(:checked)')).map(el => el.value));
+      artboardList.innerHTML = '';
+      currentArtboards.forEach((ab) => {
+        const li = document.createElement('li');
+        const row = document.createElement('label');
+        row.className = 'artboard-item';
+        row.title = `${ab.name}（${ab.width} × ${ab.height}）`;
+
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.value = ab.id;
+        cb.checked = !unchecked.has(ab.id);
+        cb.addEventListener('change', refreshUI);
+
+        const name = document.createElement('span');
+        name.className = 'name';
+        name.textContent = ab.name;
+
+        const meta = document.createElement('span');
+        meta.className = 'meta';
+        const badge = document.createElement('span');
+        badge.className = 'badge';
+        badge.textContent = TYPE_LABEL[ab.type] || ab.type || '';
+        const size = document.createElement('span');
+        size.textContent = `${ab.width} × ${ab.height}`;
+        if (badge.textContent) meta.appendChild(badge);
+        meta.appendChild(size);
+
+        row.append(cb, name, meta);
+        li.appendChild(row);
+        artboardList.appendChild(li);
+      });
+      refreshUI();
     }
 
     selectAll.addEventListener('change', () => {
       artboardList.querySelectorAll('input[type=checkbox]').forEach(el => { el.checked = selectAll.checked; });
-      refreshExportButton();
+      refreshUI();
     });
 
-    function batchPrefix() {
-      if (!batch || batch.queue.length <= 1) return '';
-      const item = batch.queue[batch.index];
-      return `画板 ${batch.index + 1}/${batch.queue.length}「${item ? item.name : ''}」 `;
+    // 根据当前选择/导出状态同步所有控件
+    function refreshUI() {
+      const boxes = artboardList.querySelectorAll('input[type=checkbox]');
+      const total = boxes.length;
+      const n = getCheckedIds().length;
+      const busy = !!batch;
+
+      selectAll.checked = total > 0 && n === total;
+      selectAll.indeterminate = n > 0 && n < total;
+      selectAll.disabled = busy;
+      selectedCount.textContent = total ? `已选 ${n} / ${total}` : '';
+
+      settingsFieldset.disabled = busy;
+      const zipUseful = n > 1;
+      zipCheck.disabled = busy || !zipUseful;
+      zipRow.classList.toggle('is-disabled', !zipUseful);
+      zipHelp.textContent = zipUseful
+        ? '多个画板合并为一个压缩包下载，避免浏览器拦截多文件下载'
+        : '选择 2 个及以上画板时可用';
+
+      exportBtn.classList.toggle('is-loading', busy);
+      exportBtn.setAttribute('aria-busy', busy ? 'true' : 'false');
+      exportSpinner.hidden = !busy;
+      exportIcon.style.display = busy ? 'none' : '';
+      cancelBtn.hidden = !(busy && batch.queue.length > 1);
+
+      if (busy) {
+        exportBtn.disabled = true;
+        exportLabel.textContent = batch.queue.length > 1
+          ? `正在导出 ${Math.min(batch.index + 1, batch.queue.length)} / ${batch.queue.length}`
+          : '正在导出…';
+      } else {
+        exportBtn.disabled = n === 0;
+        exportLabel.textContent = n === 0 ? '请先选择画板' : (n > 1 ? `导出 ${n} 个 PSD 文件` : '导出 PSD 文件');
+      }
     }
 
+    // ---------------- 进度 ----------------
+    // frac：当前画板内的完成比例（0~1），整体进度 = (已完成画板数 + frac) / 画板总数
+    function setProgress(frac, detail) {
+      if (!batch) return;
+      batch.frac = Math.max(batch.frac || 0, Math.min(1, frac));
+      const len = batch.queue.length;
+      const overall = Math.min(1, (Math.min(batch.index, len) + batch.frac) / len);
+      const pct = Math.round(overall * 100);
+      progressFill.style.transform = `scaleX(${overall})`;
+      progressTrack.setAttribute('aria-valuenow', String(pct));
+      progressPct.textContent = `${pct}%`;
+      const item = batch.queue[batch.index];
+      if (item) {
+        progressTitle.textContent = len > 1 ? `画板 ${batch.index + 1}/${len} · ${item.name}` : `正在导出「${item.name}」`;
+      }
+      if (detail !== undefined) progressDetail.textContent = detail;
+    }
+
+    // ---------------- 结果提示 ----------------
+    const RESULT_ICON = { success: 'i-check-circle', warning: 'i-alert', danger: 'i-x-circle', info: 'i-info' };
+
+    function svgIcon(id) {
+      const ns = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(ns, 'svg');
+      svg.setAttribute('class', 'icon');
+      svg.setAttribute('aria-hidden', 'true');
+      const use = document.createElementNS(ns, 'use');
+      use.setAttribute('href', '#' + id);
+      svg.appendChild(use);
+      return svg;
+    }
+
+    function showResult(kind, title, opts = {}) {
+      resultEl.className = `alert ${kind}`;
+      resultEl.innerHTML = '';
+      resultEl.appendChild(svgIcon(RESULT_ICON[kind] || 'i-info'));
+
+      const content = document.createElement('div');
+      content.className = 'content';
+      const t = document.createElement('p');
+      t.className = 'title';
+      t.textContent = title;
+      content.appendChild(t);
+      if (opts.desc) {
+        const d = document.createElement('p');
+        d.className = 'desc';
+        d.textContent = opts.desc;
+        content.appendChild(d);
+      }
+      if (opts.items && opts.items.length) {
+        const ul = document.createElement('ul');
+        opts.items.forEach(text => {
+          const li = document.createElement('li');
+          li.textContent = text;
+          ul.appendChild(li);
+        });
+        content.appendChild(ul);
+      }
+      if (opts.diag) {
+        const actions = document.createElement('div');
+        actions.className = 'actions';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-link';
+        btn.append(svgIcon('i-file-text'), document.createTextNode('下载诊断日志'));
+        btn.title = '导出结果与 Figma 不一致时，可将此日志发给开发者';
+        btn.addEventListener('click', downloadDiagnostics);
+        actions.appendChild(btn);
+        content.appendChild(actions);
+      }
+      resultEl.appendChild(content);
+
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'icon-btn';
+      close.setAttribute('aria-label', '关闭提示');
+      close.appendChild(svgIcon('i-x'));
+      close.addEventListener('click', hideResult);
+      resultEl.appendChild(close);
+
+      resultEl.hidden = false;
+      resultEl.scrollIntoView({ block: 'nearest' });
+    }
+
+    function hideResult() {
+      resultEl.hidden = true;
+      resultEl.innerHTML = '';
+    }
+
+    function downloadDiagnostics() {
+      downloadBlob(new Blob([`Figma2PSD-Pro ${VERSION}\n` + diagLog.join('\n\n')], { type: 'text/plain' }), 'Figma2PSD-诊断日志.txt');
+    }
+
+    // ---------------- 批量导出流程 ----------------
     function uniqueFileName(name) {
       const base = (name || 'export').replace(/[/\\?%*:|"<>]/g, '_');
       let fileName = base + '.psd';
@@ -297,13 +1046,14 @@
 
     function startNextInBatch() {
       if (!batch) return;
-      if (batch.index >= batch.queue.length) {
+      if (batch.cancelled || batch.index >= batch.queue.length) {
         finishBatch();
         return;
       }
       const item = batch.queue[batch.index];
-      progressFill.style.width = '0%';
-      statusText.textContent = batchPrefix() + '准备抓取图层信息...';
+      batch.frac = 0;
+      setProgress(0, '准备抓取图层信息…');
+      refreshUI();
       parent.postMessage({
         pluginMessage: { type: 'export-psd', nodeId: item.id, scale: batch.scale, exportMode: batch.mode }
       }, '*');
@@ -311,112 +1061,47 @@
 
     function advanceBatch() {
       batch.index++;
+      batch.frac = 0;
       // 连续下载之间稍作间隔，降低浏览器把多次下载合并/拦截的概率
       setTimeout(startNextInBatch, batch.zip ? 0 : 400);
     }
 
-    let diagLog = [];
-    const diagLink = document.getElementById('diag-link');
-    diagLink.addEventListener('click', (e) => {
-      e.preventDefault();
-      downloadBlob(new Blob(['Figma2PSD-Pro v1.5.1\n' + diagLog.join('\n\n')], { type: 'text/plain' }), 'Figma2PSD-诊断日志.txt');
-    });
-
     function finishBatch() {
       const b = batch;
-      diagLink.style.display = diagLog.length ? 'inline' : 'none';
       if (b.zip && b.files.length) {
         const zipName = b.files.length === 1 ? null : `Figma2PSD-${b.files.length}个画板.zip`;
         if (zipName) downloadBlob(buildZip(b.files), zipName);
         else downloadBlob(new Blob([b.files[0].data], { type: 'application/x-photoshop' }), b.files[0].name);
       }
-      const ok = b.queue.length - b.failed.length;
-      progressFill.style.width = '100%';
-      statusText.textContent = b.failed.length
-        ? `⚠️ 完成 ${ok}/${b.queue.length} 个，失败：${b.failed.join('；')}`
-        : (b.queue.length > 1 ? `✅ ${ok} 个 PSD 全部导出成功！` : '✅ PSD 导出成功！');
+
+      const total = b.queue.length;
+      const ok = b.done;
+      const skipped = Math.max(0, total - b.index);
+      const diag = diagLog.length > 0;
+      const where = b.zip && ok > 1 ? '已打包为 ZIP 下载' : '已保存到浏览器默认下载位置';
+
+      if (b.cancelled && skipped > 0) {
+        showResult(ok ? 'info' : 'warning', '导出已取消', {
+          desc: `已完成 ${ok} 个，未导出 ${skipped} 个${ok ? '；' + where : ''}`,
+          items: b.failed,
+          diag
+        });
+      } else if (!b.failed.length) {
+        showResult('success', total > 1 ? `${ok} 个 PSD 全部导出成功` : 'PSD 导出成功', { desc: where, diag });
+      } else if (ok > 0) {
+        showResult('warning', `完成 ${ok} / ${total} 个，${b.failed.length} 个失败`, { items: b.failed, diag });
+      } else {
+        showResult('danger', total > 1 ? `${total} 个画板全部导出失败` : '导出失败', { items: b.failed, diag });
+      }
+
       batch = null;
-      refreshExportButton();
+      progressBlock.hidden = true;
+      cancelBtn.disabled = false;
+      cancelBtn.textContent = '取消';
+      refreshUI();
     }
 
-    // 监听来自 Figma Plugin code.js 的消息
-    window.onmessage = async (event) => {
-      const msg = event.data.pluginMessage;
-      if (!msg) return;
-
-      if (msg.type === 'selection-changed') {
-        currentArtboards = msg.artboards;
-        if (msg.hasSelection && currentArtboards.length > 0) {
-          emptyState.style.display = 'none';
-          artboardGroup.style.display = 'block';
-          // 保留之前取消勾选的状态；新出现的画板默认勾选
-          const unchecked = new Set(Array.from(artboardList.querySelectorAll('input[type=checkbox]:not(:checked)')).map(el => el.value));
-          artboardList.innerHTML = '';
-          currentArtboards.forEach((ab) => {
-            const row = document.createElement('label');
-            row.className = 'artboard-item';
-            const cb = document.createElement('input');
-            cb.type = 'checkbox';
-            cb.value = ab.id;
-            cb.dataset.name = ab.name;
-            cb.checked = !unchecked.has(ab.id);
-            cb.addEventListener('change', refreshExportButton);
-            const text = document.createElement('span');
-            text.textContent = `${ab.name} (${ab.width}x${ab.height})`;
-            text.title = text.textContent;
-            row.appendChild(cb);
-            row.appendChild(text);
-            artboardList.appendChild(row);
-          });
-          refreshExportButton();
-        } else {
-          emptyState.style.display = 'block';
-          artboardGroup.style.display = 'none';
-          artboardList.innerHTML = '';
-          if (!batch) exportBtn.disabled = true;
-        }
-      } else if (msg.type === 'diagnostics') {
-        diagLog.push(msg.text);
-      } else if (msg.type === 'status') {
-        progressContainer.style.display = 'block';
-        statusText.textContent = batchPrefix() + msg.status;
-      } else if (msg.type === 'progress') {
-        progressContainer.style.display = 'block';
-        const percent = Math.round((msg.current / msg.total) * 100);
-        progressFill.style.width = `${percent}%`;
-        statusText.textContent = batchPrefix() + `[${msg.current}/${msg.total}] 正在导出: ${msg.layerName}`;
-      } else if (msg.type === 'export-data') {
-        if (!batch) {
-          // 非按钮触发（如测试脚本直接发送数据）：按单个文件处理
-          batch = { queue: [{ id: 'single', name: msg.artboardName }], index: 0, zip: false, files: [], failed: [], usedNames: new Set() };
-        }
-        statusText.textContent = batchPrefix() + '正在打包合成 PSD 文件...';
-        progressFill.style.width = '95%';
-        try {
-          const result = await generatePsdFile(msg);
-          const fileName = uniqueFileName(result.name);
-          if (batch.zip) batch.files.push({ name: fileName, data: result.data });
-          else downloadBlob(new Blob([result.data], { type: 'application/x-photoshop' }), fileName);
-        } catch (err) {
-          console.error('合成 PSD 失败详情:', err);
-          batch.failed.push(`${batch.queue[batch.index].name}（${err.message || err}）`);
-        }
-        advanceBatch();
-      } else if (msg.type === 'error') {
-        if (batch) {
-          // 单个画板失败不中断整批，记录后继续下一个
-          batch.failed.push(`${batch.queue[batch.index].name}（${msg.message}）`);
-          advanceBatch();
-        } else {
-          alert(msg.message);
-          progressContainer.style.display = 'none';
-          refreshExportButton();
-        }
-      }
-    };
-
-    // 触发导出按钮
-    exportBtn.addEventListener('click', () => {
+    function startExport() {
       const ids = getCheckedIds();
       if (!ids.length || batch) return;
 
@@ -424,19 +1109,92 @@
       batch = {
         queue: ids.map(id => ({ id, name: nameById.get(id) || id })),
         index: 0,
-        scale: parseFloat(scaleSelect.value),
-        mode: modeSelect.value,
-        zip: zipCheck.checked,
+        scale: parseFloat(getRadio('scale')),
+        mode: getRadio('mode'),
+        zip: zipCheck.checked && ids.length > 1,
         files: [],
         failed: [],
+        done: 0,
+        frac: 0,
+        cancelled: false,
         usedNames: new Set()
       };
-      exportBtn.disabled = true;
       diagLog = [];
-      diagLink.style.display = 'none';
-      progressContainer.style.display = 'block';
+      hideResult();
+      progressBlock.hidden = false;
+      refreshUI();
       startNextInBatch();
+    }
+
+    exportBtn.addEventListener('click', startExport);
+
+    // 取消：当前画板完成后停止，不再开始后续画板
+    cancelBtn.addEventListener('click', () => {
+      if (!batch) return;
+      batch.cancelled = true;
+      cancelBtn.disabled = true;
+      cancelBtn.textContent = '正在停止…';
+      progressDetail.textContent = '将在当前画板完成后停止';
     });
+
+    // 快捷键：Ctrl / ⌘ + Enter 导出
+    document.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !exportBtn.disabled) {
+        e.preventDefault();
+        startExport();
+      }
+    });
+
+    // ---------------- 监听来自 Figma Plugin code.js 的消息 ----------------
+    window.onmessage = async (event) => {
+      const msg = event.data.pluginMessage;
+      if (!msg) return;
+
+      if (msg.type === 'selection-changed') {
+        currentArtboards = (msg.hasSelection && msg.artboards) ? msg.artboards : [];
+        renderArtboards();
+      } else if (msg.type === 'settings') {
+        applySettings(msg.settings);
+      } else if (msg.type === 'diagnostics') {
+        diagLog.push(msg.text);
+      } else if (msg.type === 'status') {
+        if (!batch) return;
+        setProgress(Math.max(batch.frac || 0, 0.03), msg.status);
+      } else if (msg.type === 'progress') {
+        if (!batch) return;
+        setProgress(0.05 + 0.85 * (msg.current / msg.total), `图层 ${msg.current}/${msg.total} · ${msg.layerName}`);
+      } else if (msg.type === 'export-data') {
+        if (!batch) {
+          // 非按钮触发（如测试脚本直接发送数据）：按单个文件处理
+          batch = { queue: [{ id: 'single', name: msg.artboardName }], index: 0, zip: false, files: [], failed: [], done: 0, frac: 0, cancelled: false, usedNames: new Set() };
+          progressBlock.hidden = false;
+          refreshUI();
+        }
+        setProgress(0.92, '正在打包合成 PSD 文件…');
+        try {
+          const result = await generatePsdFile(msg);
+          const fileName = uniqueFileName(result.name);
+          if (batch.zip) batch.files.push({ name: fileName, data: result.data });
+          else downloadBlob(new Blob([result.data], { type: 'application/x-photoshop' }), fileName);
+          batch.done++;
+          setProgress(1);
+        } catch (err) {
+          console.error('合成 PSD 失败详情:', err);
+          batch.failed.push(`${batch.queue[batch.index].name}：${err.message || err}`);
+        }
+        advanceBatch();
+      } else if (msg.type === 'error') {
+        if (batch) {
+          // 单个画板失败不中断整批，记录后继续下一个
+          batch.failed.push(`${batch.queue[batch.index].name}：${msg.message}`);
+          advanceBatch();
+        } else {
+          showResult('danger', '导出失败', { desc: msg.message });
+        }
+      }
+    };
+
+    refreshUI();
 
     function downloadBlob(blob, fileName) {
       const url = URL.createObjectURL(blob);

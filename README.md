@@ -252,3 +252,22 @@ PS 面板中看到的数值一致，本项目采用以下换算：
 
 > 注意：PSD 合成发生在插件 UI 线程（`ui.html`），其中通过 CDN 加载 `ag-psd@31.0.2`，
 > `manifest.json` 已授权 `cdn.jsdelivr.net` 与 `unpkg.com` 网络访问。
+
+## 界面与交互（v1.6.0 UI/UX 升级）
+
+参照 [ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) 的设计系统与交付清单重做了插件界面
+（风格：Minimalism & Swiss Style；字体：Inter；动效：克制、仅用 transform / opacity）：
+
+- **跟随 Figma 主题**：所有颜色是语义令牌，映射到 Figma 主题变量（`themeColors: true`），亮色 / 暗色自动切换；
+  4px 间距网格、统一圆角与动效令牌，组件中不写裸色值。
+- **统一 SVG 图标**：移除 emoji 图标，改为同一套 Lucide 风格线性图标（1.75 描边）。
+- **画板列表**：显示类型标签（Frame / 组件 / Section…）与等宽数字尺寸，「已选 n / 总数」计数，选中行高亮。
+- **设置控件**：倍率、图层结构改为分段控件（一次点击切换，附说明文字）；ZIP 改为开关，仅多画板时可用。
+  **设置自动记忆**（`figma.clientStorage`），下次打开沿用上次的倍率 / 结构 / ZIP。
+- **导出过程**：主按钮显示加载状态与「正在导出 i / n」，底部进度条为整批总进度，下方显示当前图层；
+  批量导出可**取消**（当前画板完成后停止）。快捷键 `Ctrl / ⌘ + Enter` 导出。
+- **结果反馈**：成功 / 部分失败 / 全部失败 / 已取消四种提示（图标 + 文字，不只靠颜色），失败画板逐条列出原因，
+  替代原来的 `alert()` 弹窗；有诊断信息时提供「下载诊断日志」。
+- **无障碍**：键盘焦点环（`:focus-visible`）、`role="progressbar"` / `aria-live` 状态播报、
+  `prefers-reduced-motion` 时关闭动画，正文最小 12px。
+- 使用提示收进可折叠的「使用提示」面板，主界面只保留一个主操作按钮。
