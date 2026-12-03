@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Figma2PSD-Pro</title>
+  <title>浣客·图层搬家</title>
   <!-- 引入 ag-psd 库进行在线 PSD 打包合成（31.x 起完整支持 TySh 文本图层写入） -->
   <script src="https://cdn.jsdelivr.net/npm/ag-psd@31.0.2/dist/bundle.js"></script>
   <style>
@@ -670,7 +670,7 @@
   <div class="app">
     <header class="app-header">
       <span class="logo" aria-hidden="true"><svg class="icon"><use href="#i-layers"/></svg></span>
-      <h1>Figma2PSD Pro</h1>
+      <h1>浣客·图层搬家</h1>
       <span class="version" id="version-label"></span>
     </header>
 
@@ -1031,7 +1031,7 @@
     }
 
     function downloadDiagnostics() {
-      downloadBlob(new Blob([`Figma2PSD-Pro ${VERSION}\n` + diagLog.join('\n\n')], { type: 'text/plain' }), 'Figma2PSD-诊断日志.txt');
+      downloadBlob(new Blob([`浣客·图层搬家 ${VERSION}\n` + diagLog.join('\n\n')], { type: 'text/plain' }), '浣客图层搬家-诊断日志.txt');
     }
 
     // ---------------- 批量导出流程 ----------------
@@ -1069,7 +1069,7 @@
     function finishBatch() {
       const b = batch;
       if (b.zip && b.files.length) {
-        const zipName = b.files.length === 1 ? null : `Figma2PSD-${b.files.length}个画板.zip`;
+        const zipName = b.files.length === 1 ? null : `浣客图层搬家-${b.files.length}个画板.zip`;
         if (zipName) downloadBlob(buildZip(b.files), zipName);
         else downloadBlob(new Blob([b.files[0].data], { type: 'application/x-photoshop' }), b.files[0].name);
       }

@@ -1,6 +1,6 @@
-# Figma2PSD-Pro
+# 浣客·图层搬家
 
-一个遵循高内聚、低耦合架构设计的专业级 Figma 导出 Photoshop PSD 插件。
+（原名 Figma2PSD-Pro）一个遵循高内聚、低耦合架构设计的专业级 Figma 导出 Photoshop PSD 插件。
 
 ## 项目架构与文件职责
 

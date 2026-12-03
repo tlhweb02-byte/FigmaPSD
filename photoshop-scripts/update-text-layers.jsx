@@ -1,4 +1,4 @@
-// Figma2PSD-Pro：批量更新导出 PSD 的文字图层（Photoshop 脚本）
+// 浣客·图层搬家：批量更新导出 PSD 的文字图层（Photoshop 脚本）
 //
 // 为什么需要：插件生成的 PSD 不含 Photoshop 文字引擎的内部排版缓存（Txt2，由 PS 用本机字体算出，
 // 无法在 Figma 中生成），所以 PS 编辑文字时会提示「更新文字图层」。本脚本让 PS 一次性完成更新并保存，
@@ -17,7 +17,7 @@
   var ACTION_NAME = '更新文字图层';
   var MENU_IDS = ['updateAllTypeLayers', 'updateAllTextLayers', 'updateTextLayers'];
 
-  var folder = Folder.selectDialog('选择存放 Figma2PSD 导出 PSD 的文件夹');
+  var folder = Folder.selectDialog('选择存放「浣客·图层搬家」导出 PSD 的文件夹');
   if (!folder) return;
   var files = folder.getFiles(function (f) { return f instanceof File && /\.psd$/i.test(f.name); });
   if (!files.length) { alert('该文件夹中没有 PSD 文件'); return; }
