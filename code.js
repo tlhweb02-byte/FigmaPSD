@@ -15095,7 +15095,7 @@ ${msg.text}`);
       safe(storage.getAsync(PKG_KEY), void 0),
       safe(storage.getAsync(BOOT_KEY), void 0)
     ]);
-    let pkg = isPackage(stored) && compareVersions(stored.version, "1.9.0") > 0 ? stored : null;
+    let pkg = isPackage(stored) && compareVersions(stored.version, "1.9.1") > 0 ? stored : null;
     let fallback;
     if (pkg && bootRec && bootRec.version === pkg.version && bootRec.ok === false) {
       fallback = pkg.version;
@@ -15107,8 +15107,8 @@ ${msg.text}`);
     }
     const env = {
       loader: LOADER_VERSION,
-      builtin: "1.9.0",
-      running: "1.9.0",
+      builtin: "1.9.1",
+      running: "1.9.1",
       source: "builtin",
       cached: pkg ? pkg.version : null,
       manifest: "b121020faf735f7962f6ee5ce6ba972a6e23964fc42fb9181824013d7b93fb15",

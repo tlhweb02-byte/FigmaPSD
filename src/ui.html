@@ -1075,8 +1075,8 @@
           <div class="field" role="radiogroup" aria-labelledby="scale-label" aria-describedby="scale-help">
             <span class="field-label" id="scale-label">导出倍率</span>
             <div class="segmented">
-              <label><input type="radio" name="scale" value="1"><span>1x <small>原始</small></span></label>
-              <label><input type="radio" name="scale" value="2" checked><span>2x <small>高清</small></span></label>
+              <label><input type="radio" name="scale" value="1" checked><span>1x <small>原始</small></span></label>
+              <label><input type="radio" name="scale" value="2"><span>2x <small>高清</small></span></label>
               <label><input type="radio" name="scale" value="3"><span>3x <small>超清</small></span></label>
             </div>
             <p class="helper" id="scale-help">PSD 画布尺寸 = 画板尺寸 × 倍率</p>
@@ -1254,7 +1254,7 @@
   </div>
 
   <script>
-    const VERSION = 'v1.9.0';
+    const VERSION = 'v1.9.1';
     const $ = (id) => document.getElementById(id);
 
     const artboardList = $('artboard-list');
@@ -1295,7 +1295,8 @@
     let batch = null;
     let diagLog = [];
 
-    // ---------------- 设置（倍率 / 图层结构 / ZIP）持久化到 figma.clientStorage ----------------
+    // ---------------- 设置（图层结构 / ZIP）持久化到 figma.clientStorage ----------------
+    // 导出倍率不记忆：每次打开插件都默认 1x（v1.9.1 起；旧版本存下的 scale 忽略）
     function getRadio(name) {
       const el = document.querySelector(`input[name="${name}"]:checked`);
       return el ? el.value : null;
@@ -1308,7 +1309,6 @@
 
     function applySettings(s) {
       if (!s) return;
-      if (s.scale) setRadio('scale', String(s.scale));
       if (s.mode) setRadio('mode', s.mode);
       if (typeof s.zip === 'boolean') zipCheck.checked = s.zip;
       modeHelp.textContent = MODE_HELP[getRadio('mode')] || '';
@@ -1317,7 +1317,7 @@
     function saveSettings() {
       modeHelp.textContent = MODE_HELP[getRadio('mode')] || '';
       parent.postMessage({
-        pluginMessage: { type: 'save-settings', settings: { scale: getRadio('scale'), mode: getRadio('mode'), zip: zipCheck.checked } }
+        pluginMessage: { type: 'save-settings', settings: { mode: getRadio('mode'), zip: zipCheck.checked } }
       }, '*');
     }
 
