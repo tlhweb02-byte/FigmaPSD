@@ -4,12 +4,15 @@
   "api": "1.0.0",
   "main": "code.js",
   "ui": "ui.html",
-  "editorType": ["figma"],
+  "editorType": [
+    "figma"
+  ],
   "networkAccess": {
     "allowedDomains": [
       "https://cdn.jsdelivr.net",
-      "https://unpkg.com"
+      "https://unpkg.com",
+      "https://rako.im"
     ],
-    "reasoning": "用于加载 ag-psd 库以在前端生成 PSD 二进制文件"
+    "reasoning": "cdn.jsdelivr.net / unpkg.com 用于加载 ag-psd 库以在前端生成 PSD 二进制文件；rako.im 用于登录 Rako 账号（与 rako.im 网站共用账号）"
   }
 }

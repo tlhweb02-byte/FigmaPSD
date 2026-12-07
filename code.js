@@ -14982,6 +14982,33 @@ ${msg.text}`);
     return true;
   }
 
+  // src/account/protocol.ts
+  var ACCOUNT_PREFIX = "acct:";
+
+  // src/account/main.ts
+  var STORAGE_KEY = "rako-account";
+  function isStoredAccount(v) {
+    const a = v;
+    return !!a && typeof a.token === "string" && !!a.user && typeof a.user.username === "string";
+  }
+  function post2(msg) {
+    figma.ui.postMessage(msg);
+  }
+  function handleAccountMessage(msg) {
+    if (typeof msg?.type !== "string" || !msg.type.startsWith(ACCOUNT_PREFIX)) return false;
+    const m = msg;
+    if (m.type === "acct:load") {
+      figma.clientStorage.getAsync(STORAGE_KEY).then((v) => post2({ type: "acct:state", account: isStoredAccount(v) ? v : null })).catch(() => post2({ type: "acct:state", account: null }));
+    } else if (m.type === "acct:save") {
+      if (isStoredAccount(m.account)) figma.clientStorage.setAsync(STORAGE_KEY, m.account).catch(() => {
+      });
+    } else if (m.type === "acct:clear") {
+      figma.clientStorage.deleteAsync(STORAGE_KEY).catch(() => {
+      });
+    }
+    return true;
+  }
+
   // src/code.ts
   figma.showUI(__html__, { width: 420, height: 640, themeColors: true });
   var SETTINGS_KEY2 = "figma2psd-settings";
@@ -15014,6 +15041,7 @@ ${msg.text}`);
   });
   updateSelection();
   figma.ui.onmessage = async (msg) => {
+    if (handleAccountMessage(msg)) return;
     if (handleImportMessage(msg)) return;
     if (msg.type === "get-selection") {
       updateSelection();

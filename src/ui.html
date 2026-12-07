@@ -780,6 +780,73 @@
     .input:focus-visible, .select:focus-visible { outline: 2px solid var(--c-focus); outline-offset: 0; }
     .input.invalid { border-color: var(--c-danger); }
 
+    /* ---------------- rako.im 账号（登录后才能使用插件） ---------------- */
+    /* 未登录 / 正在验证时只显示登录卡片，隐藏方向标签和两个面板 */
+    .app:not([data-auth="in"]) > .tabs, .app:not([data-auth="in"]) > .panel,
+    .app[data-auth="in"] > .auth-gate { display: none !important; }
+
+    .account {
+      display: flex;
+      align-items: center;
+      gap: var(--s-1);
+      min-width: 0;
+      max-width: 45%;
+    }
+    .account .avatar {
+      display: grid;
+      place-items: center;
+      width: 20px;
+      height: 20px;
+      flex: none;
+      border-radius: 999px;
+      background: var(--c-bg-selected);
+      color: var(--c-brand-text);
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .account .name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: var(--fs-sm);
+      color: var(--c-text-secondary);
+    }
+
+    .auth-gate {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: var(--s-6) var(--s-5);
+    }
+    .auth-card {
+      display: flex;
+      flex-direction: column;
+      gap: var(--s-4);
+      width: 100%;
+      max-width: 320px;
+      margin: 0 auto;
+      animation: fade-in var(--dur) var(--ease-out);
+    }
+    .auth-intro { display: flex; flex-direction: column; align-items: center; gap: var(--s-1); text-align: center; }
+    .auth-intro .logo { width: 40px; height: 40px; margin-bottom: var(--s-1); fill: var(--c-text); }
+    .auth-intro h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
+    .auth-checking {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--s-2);
+      min-height: 120px;
+      color: var(--c-text-secondary);
+    }
+    .auth-form { display: flex; flex-direction: column; gap: var(--s-3); }
+    .auth-form .input { min-height: 36px; font-size: var(--fs-md); }
+    .auth-form .btn-primary { flex: none; }
+    .auth-foot { margin: 0; text-align: center; font-size: var(--fs-sm); color: var(--c-text-tertiary); }
+    .auth-foot a { color: var(--c-brand-text); text-decoration: none; }
+    .auth-foot a:hover { text-decoration: underline; }
+
     /* ---------------- 预检 / 导入报告 ---------------- */
     .report-counts { font-size: var(--fs-sm); color: var(--c-text-secondary); font-variant-numeric: tabular-nums; }
     .report-group {
@@ -865,16 +932,81 @@
       <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></symbol>
       <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></symbol>
       <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></symbol>
+      <symbol id="i-log-out" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></symbol>
       <symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
     </defs>
   </svg>
 
-  <div class="app">
+  <div class="app" id="app" data-auth="checking">
     <header class="app-header">
       <svg class="logo" role="img" aria-label="浣客 Logo"><use href="#i-logo"/></svg>
       <h1>浣客·图层搬家</h1>
       <span class="version" id="version-label"></span>
+      <div class="account" id="acct-chip" hidden>
+        <span class="avatar" id="acct-avatar" aria-hidden="true"></span>
+        <span class="name" id="acct-name"></span>
+        <button type="button" class="icon-btn" id="acct-logout" aria-label="退出登录" title="退出登录">
+          <svg class="icon" aria-hidden="true"><use href="#i-log-out"/></svg>
+        </button>
+      </div>
     </header>
+
+    <!-- ================= rako.im 账号登录（src/account/ui.ts） ================= -->
+    <main class="auth-gate" id="auth-gate">
+      <div class="auth-card">
+        <div class="auth-intro">
+          <svg class="logo" aria-hidden="true"><use href="#i-logo"/></svg>
+          <h2 id="auth-title">登录 Rako 账号</h2>
+          <p class="helper" id="auth-sub">使用 rako.im 的账号登录后即可使用插件</p>
+        </div>
+
+        <div class="auth-checking" id="auth-checking">
+          <span class="spinner" aria-hidden="true"></span>
+          <span>正在验证登录…</span>
+        </div>
+
+        <div id="auth-forms" hidden>
+          <div class="auth-form">
+            <div class="segmented" role="radiogroup" aria-label="登录或注册">
+              <label><input type="radio" name="auth-mode" value="login" checked><span>登录</span></label>
+              <label><input type="radio" name="auth-mode" value="register"><span>注册</span></label>
+            </div>
+
+            <form class="auth-form" id="auth-form" novalidate>
+              <label class="field">
+                <span class="field-label">用户名</span>
+                <input class="input" id="auth-username" name="username" autocomplete="username" maxlength="20" required>
+              </label>
+              <label class="field">
+                <span class="field-label">密码</span>
+                <input class="input" id="auth-password" name="password" type="password" autocomplete="current-password" maxlength="128" required>
+              </label>
+              <label class="field" data-register hidden>
+                <span class="field-label">确认密码</span>
+                <input class="input" id="auth-confirm" name="confirm" type="password" autocomplete="new-password" maxlength="128">
+              </label>
+              <label class="field" data-register hidden>
+                <span class="field-label">邀请码</span>
+                <input class="input" id="auth-invite" name="invite" autocomplete="off" maxlength="64">
+                <span class="helper">用户名 2～20 位中文、字母、数字、下划线或空格，密码至少 6 位</span>
+              </label>
+
+              <div class="alert danger" id="auth-error" role="alert" hidden>
+                <svg class="icon" aria-hidden="true"><use href="#i-x-circle"/></svg>
+                <div class="content"><p class="desc" id="auth-error-text"></p></div>
+              </div>
+
+              <button type="submit" class="btn btn-primary" id="auth-submit">
+                <span class="spinner" id="auth-spinner" aria-hidden="true" hidden></span>
+                <span id="auth-submit-label">登录</span>
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <p class="auth-foot">与 <a href="https://rako.im" target="_blank" rel="noopener">rako.im</a> 共用账号 · 忘记密码请联系管理员</p>
+      </div>
+    </main>
 
     <nav class="tabs" role="tablist" aria-label="搬家方向">
       <button type="button" class="tab" role="tab" id="tab-export" aria-selected="true" aria-controls="panel-export">Figma <span class="arrow">→</span> PSD</button>
@@ -1092,7 +1224,7 @@
   </div>
 
   <script>
-    const VERSION = 'v1.7.0';
+    const VERSION = 'v1.8.0';
     const $ = (id) => document.getElementById(id);
 
     const artboardList = $('artboard-list');

@@ -3,11 +3,13 @@
  *
  * 1. 「Figma → PSD / PSD → Figma」标签切换；
  * 2. PSD 导入面板（panel.ts）；
- * 3. ag-psd 兜底：导出功能通过 CDN 加载 ag-psd（全局 agPsd）。CDN 加载失败（如网络受限）时，
+ * 3. rako.im 账号登录（../../account/ui.ts），登录后才显示 1、2；
+ * 4. ag-psd 兜底：导出功能通过 CDN 加载 ag-psd（全局 agPsd）。CDN 加载失败（如网络受限）时，
  *    用这里打包进来的同版本 ag-psd 补上，导出功能也能离线使用。
  */
 import * as agPsd from 'ag-psd';
 import { initImportPanel } from './panel';
+import { initAccount } from '../../account/ui';
 
 const w = window as unknown as { agPsd?: unknown };
 if (typeof w.agPsd === 'undefined') w.agPsd = agPsd;
@@ -41,3 +43,5 @@ initImportPanel({
   /** 导入进行中锁定标签，避免切走后看不到进度 */
   lockTabs: (locked) => tabs.forEach(({ tab }) => (tab.disabled = locked && tab.getAttribute('aria-selected') !== 'true')),
 });
+
+initAccount();

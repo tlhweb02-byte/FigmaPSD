@@ -4,6 +4,22 @@
 
 - **Figma → PSD**：把画板导出为分层 PSD，文字为可编辑的原生文字图层；
 - **PSD → Figma**（v1.7.0 新增）：把 PSD / PSB 导入为 Figma 中可编辑的图层（文字、形状、组、蒙版、阴影）。
+- **Rako 账号登录**（v1.8.0 新增）：用 [rako.im](https://rako.im) 的账号登录后使用，与网站共用一套账号。
+
+## Rako 账号登录（v1.8.0）
+
+插件打开后先要求登录 [rako.im](https://rako.im) 的账号，登录后才显示「Figma → PSD / PSD → Figma」两个功能。
+在网站上注册过的用户直接用原来的用户名和密码登录；也可以在插件里用邀请码注册，注册后网站和插件都能用。
+
+- **接口**：`https://rako.im/api/plugin/`（login / register / me / logout），由 PIM 仓库的 `plugin_api.py` 提供，
+  与网站读写同一个账号库。`manifest.json` 的 `networkAccess` 因此加了 `https://rako.im`。
+- **令牌**：插件界面在 Figma 的 iframe 里（Origin 为 null），不能用 Cookie，所以登录后拿到 Bearer 令牌，
+  由主线程存进 `figma.clientStorage`（只在本机、按 Figma 用户隔离），30 天有效；在网站上修改密码后失效。
+- **打开插件时**用 `/me` 核对令牌：失效则回到登录页并提示；连不上 rako.im（网络问题）时先用本机记住的登录，
+  不把已登录的人挡在外面。
+- 右上角显示当前用户名，点旁边的按钮退出登录（服务端同时作废令牌）。
+- 未登录时 Ctrl / ⌘ + Enter 不会触发导出 / 导入。
+- 代码：`src/account/`（`ui.ts` 由 `src/psd-import/ui/entry.ts` 引入并打包进 `ui.html`，`main.ts` 在 `src/code.ts` 处理 `acct:` 消息）。
 
 ## 项目架构与文件职责
 
@@ -24,6 +40,7 @@ Figma2PSD-Pro
 │   ├── text.ts         # 文本节点转换（字体预加载、PS 字体名映射、原生 TySh 文本提取）
 │   ├── image.ts        # 位图转换（无损 Uint8Array -> Base64 编码管道）
 │   ├── vector.ts       # 矢量/形状节点混合模式与坐标映射
+│   ├── account         # rako.im 账号登录（protocol.ts 消息、main.ts 令牌存储、ui.ts 登录界面）
 │   └── psd-import      # PSD → Figma 导入（移植自开源项目 psd-bridge，MIT）
 │       ├── core/       # 与平台无关：PSD → 中间层模型（IR）、导入规划、颜色/渐变/路径/字体换算、消息协议
 │       ├── main/       # 主线程：字体匹配与加载、按批创建 Figma 节点（文字/形状/图片/蒙版/组/画板）
