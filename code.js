@@ -13664,13 +13664,13 @@
     return Math.round(v * 10) / 10;
   }
   function solidColor(fills) {
-    const solid = Array.isArray(fills) ? fills.find((f) => f.visible !== false && f.type === "SOLID") : void 0;
-    if (!solid) return { r: 0, g: 0, b: 0, a: 1 };
+    const solid2 = Array.isArray(fills) ? fills.find((f) => f.visible !== false && f.type === "SOLID") : void 0;
+    if (!solid2) return { r: 0, g: 0, b: 0, a: 1 };
     return {
-      r: solid.color.r,
-      g: solid.color.g,
-      b: solid.color.b,
-      a: solid.opacity !== void 0 ? solid.opacity : 1
+      r: solid2.color.r,
+      g: solid2.color.g,
+      b: solid2.color.b,
+      a: solid2.opacity !== void 0 ? solid2.opacity : 1
     };
   }
   function toTracking(ls, fontSize) {
@@ -14175,10 +14175,817 @@
     });
   }
 
+  // src/psd-import/core/messages.ts
+  var MSG_PREFIX = "psdi:";
+  var BATCH_BYTE_LIMIT = 48 * 1024 * 1024;
+
+  // src/psd-import/core/settings.ts
+  var DEFAULT_SETTINGS = {
+    editableText: true,
+    editableVectors: true,
+    importHidden: true,
+    rebuildShadows: true,
+    flattenGroups: false
+  };
+  var SETTINGS_KEY = "figma2psd-import-settings";
+  var FONT_MAP_KEY = "figma2psd-import-font-map";
+  function normalizeSettings(stored) {
+    const out = { ...DEFAULT_SETTINGS };
+    if (stored && typeof stored === "object") {
+      for (const key of Object.keys(DEFAULT_SETTINGS)) {
+        const v = stored[key];
+        if (typeof v === "boolean") out[key] = v;
+      }
+    }
+    return out;
+  }
+
+  // src/psd-import/core/fonts.ts
+  function normalizeFontKey2(s) {
+    return s.toLowerCase().replace(/[^a-z0-9]/g, "");
+  }
+  function parsePostScriptName(ps) {
+    const dash = ps.lastIndexOf("-");
+    const rawFamily = dash > 0 ? ps.slice(0, dash) : ps;
+    const rawStyle = dash > 0 ? ps.slice(dash + 1) : "Regular";
+    const spaced = (s) => s.replace(/([a-z])([A-Z])/g, "$1 $2").trim();
+    return { family: spaced(rawFamily), style: spaced(rawStyle) || "Regular" };
+  }
+  function buildFontIndex(available) {
+    const byKey = /* @__PURE__ */ new Map();
+    for (const f of available) {
+      const key = normalizeFontKey2(f.family + f.style);
+      if (!byKey.has(key)) byKey.set(key, f);
+      if (normalizeFontKey2(f.style) === "regular") {
+        const famKey = normalizeFontKey2(f.family);
+        if (!byKey.has(famKey)) byKey.set(famKey, f);
+      }
+    }
+    return { byKey };
+  }
+  function matchFont(postScriptName, index, saved) {
+    const key = normalizeFontKey2(postScriptName);
+    const exact = index.byKey.get(key) ?? index.byKey.get(key.replace(/(psmt|mt|std|pro)$/, ""));
+    if (exact) return { postScriptName, font: exact, source: "exact" };
+    const s = saved[postScriptName];
+    if (s && index.byKey.has(normalizeFontKey2(s.family + s.style))) {
+      return { postScriptName, font: s, source: "saved" };
+    }
+    return { postScriptName, font: null, source: "missing" };
+  }
+  var DEFAULT_FONT = { family: "Inter", style: "Regular" };
+  function groupFamilies(available) {
+    const map = /* @__PURE__ */ new Map();
+    for (const f of available) {
+      if (!map.has(f.family)) map.set(f.family, /* @__PURE__ */ new Set());
+      map.get(f.family).add(f.style);
+    }
+    return [...map.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([family, styles]) => ({ family, styles: [...styles].sort(styleOrder) }));
+  }
+  var STYLE_WEIGHTS = ["thin", "hairline", "extralight", "ultralight", "light", "regular", "book", "medium", "semibold", "demibold", "bold", "extrabold", "ultrabold", "black", "heavy"];
+  function styleOrder(a, b) {
+    const rank = (s) => {
+      const k = normalizeFontKey2(s).replace("italic", "");
+      const i = STYLE_WEIGHTS.indexOf(k || "regular");
+      return (i < 0 ? 5 : i) * 2 + (/italic/i.test(s) ? 1 : 0);
+    };
+    return rank(a) - rank(b) || a.localeCompare(b);
+  }
+
+  // src/psd-import/core/paint.ts
+  function gradientTransform(paint, box) {
+    const w = Math.max(box.width, 1e-6);
+    const h = Math.max(box.height, 1e-6);
+    const rad = paint.angle * Math.PI / 180;
+    const ux = Math.cos(rad);
+    const uy = -Math.sin(rad);
+    const cx = w / 2 + paint.offset.x * w;
+    const cy = h / 2 + paint.offset.y * h;
+    const length = (Math.abs(w * ux) + Math.abs(h * uy)) * paint.scale;
+    const e = [ux * length, uy * length];
+    const f = [-uy * length, ux * length];
+    const origin = [cx - e[0] / 2 - f[0] / 2, cy - e[1] / 2 - f[1] / 2];
+    const fwd = [
+      [e[0] / w, f[0] / w, origin[0] / w],
+      [e[1] / h, f[1] / h, origin[1] / h]
+    ];
+    return invert(fwd);
+  }
+  function invert(m) {
+    const [[a, b, c], [d, e, f]] = m;
+    const det = a * e - b * d;
+    if (Math.abs(det) < 1e-12) return [[1, 0, 0], [0, 1, 0]];
+    return [
+      [e / det, -b / det, (b * f - c * e) / det],
+      [-d / det, a / det, (c * d - a * f) / det]
+    ];
+  }
+
+  // src/psd-import/main/paints.ts
+  var GRADIENT_TYPE = {
+    linear: "GRADIENT_LINEAR",
+    radial: "GRADIENT_RADIAL",
+    angular: "GRADIENT_ANGULAR",
+    diamond: "GRADIENT_DIAMOND"
+  };
+  function toFigmaPaint(p, box) {
+    switch (p.type) {
+      case "solid":
+        return { type: "SOLID", color: { r: p.color.r, g: p.color.g, b: p.color.b }, opacity: p.color.a * p.opacity };
+      case "gradient":
+        return {
+          type: GRADIENT_TYPE[p.kind],
+          gradientTransform: gradientTransform(p, box),
+          gradientStops: p.stops.map((s) => ({ position: s.position, color: s.color })),
+          opacity: p.opacity
+        };
+      case "pattern": {
+        if (!p.image) throw new Error(`\u56FE\u6848\u300C${p.name}\u300D\u7F3A\u5C11\u50CF\u7D20\u6570\u636E\u3002`);
+        const image = figma.createImage(p.image.png);
+        return { type: "IMAGE", scaleMode: "TILE", imageHash: image.hash, scalingFactor: 1, opacity: p.opacity };
+      }
+    }
+  }
+  function applyShapePaints(node, shape) {
+    node.fills = shape.fill ? [toFigmaPaint(shape.fill, shape.bounds)] : [];
+    applyStroke(node, shape.stroke, shape.bounds);
+  }
+  function applyStroke(node, s, box) {
+    if (!s) {
+      node.strokes = [];
+      return;
+    }
+    node.strokes = [toFigmaPaint(s.paint, box)];
+    node.strokeWeight = s.width;
+    node.strokeAlign = s.align;
+    node.strokeJoin = s.join;
+    if ("strokeCap" in node) node.strokeCap = s.cap;
+    node.dashPattern = s.dashes;
+  }
+
+  // src/psd-import/core/units.ts
+  function trackingToPercent(tracking) {
+    return tracking / 10;
+  }
+
+  // src/psd-import/main/text.ts
+  async function loadFonts(choices, skipped) {
+    const report = [];
+    await figma.loadFontAsync(DEFAULT_FONT);
+    const loaded = /* @__PURE__ */ new Map();
+    const load = (f) => {
+      const key = JSON.stringify([f.family, f.style]);
+      if (!loaded.has(key)) loaded.set(key, figma.loadFontAsync(f).then(() => true, () => false));
+      return loaded.get(key);
+    };
+    const resolved = /* @__PURE__ */ new Map();
+    await Promise.all(
+      Object.entries(choices).map(async ([ps, font]) => {
+        if (await load(font)) {
+          resolved.set(ps, font);
+        } else {
+          report.push({ level: "approximated", layerName: ps, reason: `\u65E0\u6CD5\u52A0\u8F7D\u5B57\u4F53 ${font.family} ${font.style}\uFF0C\u5DF2\u6539\u7528 ${DEFAULT_FONT.family}\u3002` });
+        }
+      })
+    );
+    for (const ps of skipped) {
+      report.push({ level: "approximated", layerName: ps, reason: `\u5B57\u4F53\u5339\u914D\u65F6\u9009\u62E9\u4E86\u8DF3\u8FC7\uFF0C\u6587\u5B57\u4F7F\u7528 ${DEFAULT_FONT.family} ${DEFAULT_FONT.style}\u3002` });
+    }
+    return { resolved, report };
+  }
+  function buildTextNode(parent, layer, fonts, frameOrigin) {
+    const t = layer.text;
+    const node = figma.createText();
+    parent.appendChild(node);
+    node.name = layer.name;
+    node.fontName = DEFAULT_FONT;
+    node.characters = t.content;
+    const len = t.content.length;
+    for (const run of t.runs) {
+      const { start, end } = run;
+      if (end <= start || end > len) continue;
+      const font = run.postScriptName && fonts.get(run.postScriptName) || DEFAULT_FONT;
+      node.setRangeFontName(start, end, font);
+      if (run.fontSize) node.setRangeFontSize(start, end, Math.max(1, round2(run.fontSize)));
+      const c = run.color ?? { r: 0, g: 0, b: 0, a: 1 };
+      node.setRangeFills(start, end, [{ type: "SOLID", color: { r: c.r, g: c.g, b: c.b }, opacity: c.a }]);
+      if (run.tracking) node.setRangeLetterSpacing(start, end, { unit: "PERCENT", value: trackingToPercent(run.tracking) });
+      node.setRangeLineHeight(start, end, run.leading ? { unit: "PIXELS", value: round2(run.leading) } : { unit: "AUTO" });
+      if (run.underline) node.setRangeTextDecoration(start, end, "UNDERLINE");
+      else if (run.strikethrough) node.setRangeTextDecoration(start, end, "STRIKETHROUGH");
+      if (run.caps) node.setRangeTextCase(start, end, run.caps);
+    }
+    node.textAlignHorizontal = t.align;
+    if (t.kind === "box" && t.boxWidth) {
+      node.textAutoResize = "NONE";
+      node.resize(Math.max(1, t.boxWidth), Math.max(1, t.boxHeight ?? node.height));
+      node.textAutoResize = "HEIGHT";
+    } else {
+      node.textAutoResize = "WIDTH_AND_HEIGHT";
+    }
+    position(node, layer, t, frameOrigin);
+    return node;
+  }
+  function position(node, layer, t, frameOrigin) {
+    const firstSize = t.runs.find((r) => r.fontSize)?.fontSize ?? 12;
+    let lx = 0;
+    let ly = 0;
+    if (t.kind === "point") {
+      ly = -firstSize * 0.9;
+      if (t.align === "CENTER") lx = -node.width / 2;
+      else if (t.align === "RIGHT") lx = -node.width;
+    }
+    if (t.rotation) {
+      const r = t.rotation * Math.PI / 180;
+      node.x = t.origin.x + lx * Math.cos(r) - ly * Math.sin(r);
+      node.y = t.origin.y + lx * Math.sin(r) + ly * Math.cos(r);
+      node.rotation = -t.rotation;
+      return;
+    }
+    node.x = t.origin.x + lx;
+    node.y = t.origin.y + ly;
+    const ink = node.absoluteRenderBounds;
+    const b = layer.bounds;
+    if (!ink || b.width <= 0 || b.height <= 0) return;
+    const target = { left: frameOrigin.x + b.left, top: frameOrigin.y + b.top, width: b.width, height: b.height };
+    const dy = target.top - ink.y;
+    let dx = 0;
+    if (t.kind === "point") {
+      if (t.align === "CENTER") dx = target.left + target.width / 2 - (ink.x + ink.width / 2);
+      else if (t.align === "RIGHT") dx = target.left + target.width - (ink.x + ink.width);
+      else dx = target.left - ink.x;
+    }
+    node.x = round2(node.x + dx);
+    node.y = round2(node.y + dy);
+  }
+  function round2(n) {
+    return Math.round(n * 100) / 100;
+  }
+
+  // src/psd-import/main/importer.ts
+  var Importer = class {
+    constructor(doc, settings, total, preflight, fonts = /* @__PURE__ */ new Map()) {
+      this.doc = doc;
+      this.settings = settings;
+      this.total = total;
+      this.fonts = fonts;
+      this.parents = /* @__PURE__ */ new Map();
+      this.placeholders = [];
+      /** Layer ids that produced a node (used to validate clipping bases). */
+      this.placed = /* @__PURE__ */ new Set();
+      this.artboards = /* @__PURE__ */ new Set();
+      /** Layer name → first node placed for it, so report items can link to layers. */
+      this.nodeByName = /* @__PURE__ */ new Map();
+      this.imported = 0;
+      this.done = 0;
+      this.report = [...preflight];
+      const frame = figma.createFrame();
+      frame.name = doc.name;
+      frame.resize(doc.width, doc.height);
+      frame.fills = [];
+      frame.clipsContent = true;
+      const { x, y } = placementFor(frame);
+      frame.x = x;
+      frame.y = y;
+      this.frame = frame;
+    }
+    addBatch(layers) {
+      for (const layer of layers) {
+        try {
+          this.addLayer(layer);
+        } catch (err) {
+          this.skip(layer.name, `\u653E\u7F6E\u5931\u8D25\uFF1A${err instanceof Error ? err.message : String(err)}`);
+        }
+        this.done++;
+      }
+    }
+    addLayer(layer) {
+      const parent = layer.parentId === null ? this.frame : this.parents.get(layer.parentId) ?? this.frame;
+      if (layer.action === "group" || layer.action === "clip") {
+        const ph = figma.createFrame();
+        ph.name = layer.name;
+        ph.fills = [];
+        ph.clipsContent = false;
+        ph.resize(this.doc.width, this.doc.height);
+        parent.appendChild(ph);
+        ph.x = 0;
+        ph.y = 0;
+        if (layer.vectorMask) this.vectorMaskNode(ph, 0, layer.vectorMask, layer.name);
+        if (layer.mask?.image?.png) this.pixelMaskNode(ph, ph.children.length, layer);
+        this.parents.set(layer.id, ph);
+        this.placeholders.push({ frame: ph, layer });
+        this.placed.add(layer.id);
+        return;
+      }
+      const content = layer.action === "vector" ? this.shapeNode(parent, layer) : layer.action === "text" ? this.textNode(parent, layer) : this.imageNode(parent, layer);
+      if (!content) return;
+      let node = content;
+      if (layer.mask?.image?.png) {
+        const mask = this.pixelMaskNode(parent, parent.children.indexOf(node), layer);
+        node = wrap([mask, node], parent, layer.name);
+      }
+      if (layer.vectorMask) {
+        const mask = this.vectorMaskNode(parent, parent.children.indexOf(node), layer.vectorMask, layer.name);
+        if (mask) node = wrap([mask, node], parent, layer.name);
+      }
+      this.applyCommon(node, layer);
+      this.imported++;
+      this.placed.add(layer.id);
+      this.link(layer.name, node);
+    }
+    textNode(parent, layer) {
+      const origin = { x: this.frame.absoluteTransform[0][2], y: this.frame.absoluteTransform[1][2] };
+      return buildTextNode(parent, layer, this.fonts, origin);
+    }
+    imageNode(parent, layer) {
+      const img = layer.image;
+      if (!img?.png) {
+        this.skip(layer.name, "\u6CA1\u6709\u50CF\u7D20\u6570\u636E\u3002");
+        return null;
+      }
+      const rect = figma.createRectangle();
+      rect.name = layer.name;
+      parent.appendChild(rect);
+      rect.resize(Math.max(0.01, layer.bounds.width), Math.max(0.01, layer.bounds.height));
+      rect.x = layer.bounds.left;
+      rect.y = layer.bounds.top;
+      const image = figma.createImage(img.png);
+      rect.fills = [{ type: "IMAGE", imageHash: image.hash, scaleMode: "FILL" }];
+      if (img.downscaled) {
+        this.approximate(layer.name, `\u8D85\u8FC7 4096 px\uFF0C\u5DF2\u7F29\u5C0F\u4E3A ${img.width}\xD7${img.height} \u540E\u62C9\u4F38\u56DE\u539F\u5C3A\u5BF8\u3002`);
+      }
+      return rect;
+    }
+    /** Native rectangle/ellipse or editable vector, positioned in document space. */
+    shapeNode(parent, layer) {
+      const shape = layer.shape;
+      const g = shape.geometry;
+      let node;
+      if (g.type === "path") {
+        node = figma.createVector();
+        parent.appendChild(node);
+        placeVectorPaths(node, g.vector);
+      } else {
+        node = g.type === "rect" ? figma.createRectangle() : figma.createEllipse();
+        parent.appendChild(node);
+        node.resize(Math.max(0.01, g.bounds.width), Math.max(0.01, g.bounds.height));
+        node.x = g.bounds.left;
+        node.y = g.bounds.top;
+        if (g.type === "rect" && node.type === "RECTANGLE") {
+          [node.topLeftRadius, node.topRightRadius, node.bottomRightRadius, node.bottomLeftRadius] = g.radii;
+        }
+      }
+      node.name = layer.name;
+      try {
+        applyShapePaints(node, shape);
+      } catch (err) {
+        node.fills = [];
+        this.approximate(layer.name, `\u586B\u5145\u65E0\u6CD5\u5E94\u7528\uFF08${err instanceof Error ? err.message : String(err)}\uFF09\u3002`);
+      }
+      return node;
+    }
+    /** Luminance mask from the layer's mask image, inserted at `index` in `parent`. */
+    pixelMaskNode(parent, index, layer) {
+      const m = layer.mask;
+      const rect = figma.createRectangle();
+      rect.name = "\u56FE\u5C42\u8499\u7248";
+      parent.insertChild(index, rect);
+      rect.resize(Math.max(0.01, m.bounds.width), Math.max(0.01, m.bounds.height));
+      rect.x = m.bounds.left;
+      rect.y = m.bounds.top;
+      const image = figma.createImage(m.image.png);
+      rect.fills = [{ type: "IMAGE", imageHash: image.hash, scaleMode: "FILL" }];
+      rect.isMask = true;
+      rect.maskType = "LUMINANCE";
+      if (m.image.downscaled) this.approximate(layer.name, "\u56FE\u5C42\u8499\u7248\u8D85\u8FC7 4096 px\uFF0C\u5DF2\u7F29\u5C0F\u3002");
+      return rect;
+    }
+    /** Editable vector mask, inserted at `index` in `parent`. */
+    vectorMaskNode(parent, index, vec, layerName) {
+      try {
+        const node = figma.createVector();
+        node.name = "\u77E2\u91CF\u8499\u7248";
+        parent.insertChild(index, node);
+        placeVectorPaths(node, vec);
+        node.fills = [{ type: "SOLID", color: { r: 1, g: 1, b: 1 } }];
+        node.strokes = [];
+        node.isMask = true;
+        node.maskType = "VECTOR";
+        return node;
+      } catch (err) {
+        this.approximate(layerName, `\u77E2\u91CF\u8499\u7248\u65E0\u6CD5\u751F\u6210\uFF08${err instanceof Error ? err.message : String(err)}\uFF09\uFF0C\u5DF2\u6309\u65E0\u8499\u7248\u5BFC\u5165\u3002`);
+        return null;
+      }
+    }
+    /** Converts placeholders to groups (deepest first) and returns the final report. */
+    finish(uiReport) {
+      for (const { frame, layer } of [...this.placeholders].reverse()) {
+        const parent = frame.parent;
+        if (!parent) continue;
+        const hasContent = frame.children.some((c) => !("isMask" in c && c.isMask));
+        if (!hasContent) {
+          frame.remove();
+          this.placed.delete(layer.id);
+          if (layer.action === "group") this.skip(layer.name, "\u7A7A\u7EC4\u3002");
+          continue;
+        }
+        if (layer.artboard) {
+          this.finishArtboard(frame, layer);
+          continue;
+        }
+        const baseId = layer.children?.[0];
+        if (layer.action === "clip" && (baseId === void 0 || !this.placed.has(baseId))) {
+          this.approximate(layer.name, "\u526A\u8D34\u8499\u7248\u7684\u57FA\u5E95\u56FE\u5C42\u65E0\u6CD5\u653E\u7F6E\uFF0C\u88AB\u526A\u8D34\u7684\u56FE\u5C42\u6309\u65E0\u526A\u8D34\u5BFC\u5165\u3002");
+        } else if (layer.action === "clip") {
+          const base = frame.children[0];
+          const shape = base.clone();
+          frame.insertChild(0, shape);
+          shape.name = "\u526A\u8D34\u5F62\u72B6";
+          shape.visible = true;
+          if ("opacity" in shape) shape.opacity = 1;
+          if ("effects" in shape) shape.effects = [];
+          if ("isMask" in shape) {
+            shape.isMask = true;
+            shape.maskType = "ALPHA";
+          }
+        }
+        const index = parent.children.indexOf(frame);
+        const group = figma.group([...frame.children], parent, index);
+        group.name = layer.name;
+        this.applyCommon(group, layer);
+        frame.remove();
+        this.link(layer.name, group);
+        if (layer.action === "group") this.imported++;
+      }
+      const roots = this.placeArtboards();
+      figma.currentPage.selection = roots;
+      figma.viewport.scrollAndZoomIntoView(roots);
+      if (!this.nodeByName.has(this.doc.name)) this.nodeByName.set(this.doc.name, roots[0].id);
+      const items = [...this.report, ...uiReport].map((item) => {
+        const nodeId = this.nodeByName.get(item.layerName);
+        return nodeId ? { ...item, nodeId } : item;
+      });
+      return { imported: this.imported, items };
+    }
+    /**
+     * An artboard keeps its placeholder frame: sized and placed at the artboard's rect,
+     * filled with its background, clipped, and with children shifted into its space.
+     */
+    finishArtboard(frame, layer) {
+      const { bounds, background } = layer.artboard;
+      for (const child of frame.children) {
+        child.x -= bounds.left;
+        child.y -= bounds.top;
+      }
+      frame.resize(Math.max(0.01, bounds.width), Math.max(0.01, bounds.height));
+      frame.x = bounds.left;
+      frame.y = bounds.top;
+      frame.fills = background ? [solid(background)] : [];
+      frame.clipsContent = true;
+      frame.visible = layer.visible;
+      frame.opacity = layer.opacity;
+      if (layer.blendMode !== "PASS_THROUGH") frame.blendMode = layer.blendMode;
+      this.artboards.add(frame);
+      this.imported++;
+      this.link(layer.name, frame);
+    }
+    /**
+     * Artboards become frames people can work with directly:
+     * - one artboard, nothing else: the import frame *is* that artboard;
+     * - several artboards, nothing else: each becomes a top-level frame on the page, keeping
+     *   the spacing it had in Photoshop, and the document frame goes away;
+     * - artboards mixed with loose layers: the document frame stays, so nothing moves.
+     *
+     * Returns the frames to select afterwards.
+     */
+    placeArtboards() {
+      const kids = [...this.frame.children];
+      const boards = kids.filter((k) => k.type === "FRAME" && this.artboards.has(k));
+      if (!boards.length) return [this.frame];
+      if (boards.length !== kids.length) {
+        this.approximate(this.doc.name, "\u5B58\u5728\u753B\u677F\u4E4B\u5916\u7684\u56FE\u5C42\uFF0C\u5DF2\u4FDD\u7559\u5916\u5C42\u6587\u6863 Frame\u3002");
+        return [this.frame];
+      }
+      if (boards.length === 1) {
+        const board = boards[0];
+        if (board.visible && board.opacity === 1 && board.blendMode === "PASS_THROUGH") {
+          this.frame.resize(board.width, board.height);
+          this.frame.fills = board.fills;
+          for (const child of [...board.children]) {
+            const { x, y } = child;
+            this.frame.appendChild(child);
+            child.x = x;
+            child.y = y;
+          }
+          this.remapNode(board.id, this.frame.id);
+          board.remove();
+        }
+        return [this.frame];
+      }
+      const page = this.frame.parent ?? figma.currentPage;
+      const baseX = this.frame.x;
+      const baseY = this.frame.y;
+      for (const board of boards) {
+        const { x, y } = board;
+        page.appendChild(board);
+        board.x = baseX + x;
+        board.y = baseY + y;
+      }
+      this.remapNode(this.frame.id, boards[0].id);
+      this.frame.remove();
+      return boards;
+    }
+    /** Keeps report links pointing at a node that replaced another. */
+    remapNode(from, to) {
+      for (const [name, id] of this.nodeByName) if (id === from) this.nodeByName.set(name, to);
+    }
+    /** Removes a partially built import after a fatal error. */
+    abort() {
+      if (!this.frame.removed) this.frame.remove();
+    }
+    link(name, node) {
+      if (!this.nodeByName.has(name)) this.nodeByName.set(name, node.id);
+    }
+    applyCommon(node, layer) {
+      node.visible = layer.visible;
+      node.opacity = layer.opacity;
+      if (node.blendMode !== layer.blendMode) node.blendMode = layer.blendMode;
+      if (layer.shadows.length && this.settings.rebuildShadows) {
+        node.effects = layer.shadows.map(toEffect);
+      }
+    }
+    skip(layerName, reason) {
+      this.report.push({ level: "skipped", layerName, reason });
+    }
+    approximate(layerName, reason) {
+      this.report.push({ level: "approximated", layerName, reason });
+    }
+  };
+  function wrap(nodes, parent, name) {
+    const index = parent.children.indexOf(nodes[0]);
+    const group = figma.group(nodes, parent, index);
+    group.name = name;
+    return group;
+  }
+  function placeVectorPaths(node, vec) {
+    node.x = 0;
+    node.y = 0;
+    node.vectorPaths = vec.paths.map((p) => ({ windingRule: p.windingRule, data: p.data }));
+    const want = firstPoint(vec.paths[0].data);
+    const got = firstPoint(node.vectorPaths[0]?.data ?? "");
+    if (want && got) {
+      node.x = want[0] - got[0];
+      node.y = want[1] - got[1];
+    }
+  }
+  function firstPoint(data) {
+    const m = /M\s*(-?[\d.e+-]+)[\s,]+(-?[\d.e+-]+)/.exec(data);
+    return m ? [Number(m[1]), Number(m[2])] : null;
+  }
+  function solid(c) {
+    return { type: "SOLID", color: { r: c.r, g: c.g, b: c.b }, opacity: c.a };
+  }
+  function toEffect(s) {
+    const base = {
+      color: s.color,
+      offset: s.offset,
+      radius: s.radius,
+      spread: s.spread,
+      visible: true,
+      blendMode: s.blendMode
+    };
+    return s.type === "DROP_SHADOW" ? { ...base, type: "DROP_SHADOW", showShadowBehindNode: false } : { ...base, type: "INNER_SHADOW" };
+  }
+  function placementFor(frame) {
+    const others = figma.currentPage.children.filter((n) => n !== frame);
+    if (others.length === 0) return { x: 0, y: 0 };
+    let right = -Infinity;
+    let top = Infinity;
+    for (const n of others) {
+      right = Math.max(right, n.x + n.width);
+      top = Math.min(top, n.y);
+    }
+    return { x: Math.round(right + 100), y: Math.round(top) };
+  }
+
+  // src/psd-import/main/resolve-fonts.ts
+  var CJK_FALLBACK_FAMILIES = [
+    "PingFang SC",
+    "Source Han Sans SC",
+    "Source Han Sans CN",
+    "Noto Sans SC",
+    "Noto Sans CJK SC",
+    "Microsoft YaHei",
+    "Hiragino Sans GB",
+    "HarmonyOS Sans SC",
+    "Alibaba PuHuiTi",
+    "\u601D\u6E90\u9ED1\u4F53",
+    "\u5FAE\u8F6F\u96C5\u9ED1"
+  ];
+  var CJK_RE = /[぀-ヿ㐀-䶿一-鿿가-힯豈-﫿]/;
+  var reverseLocal = null;
+  function localReverseMap() {
+    if (reverseLocal) return reverseLocal;
+    const map = /* @__PURE__ */ new Map();
+    for (const [family, styles] of Object.entries(FONT_PS_NAME_MAP)) {
+      for (const [style, ps] of Object.entries(styles)) {
+        const key = normalizeFontKey2(ps);
+        let list = map.get(key);
+        if (!list) map.set(key, list = []);
+        list.push({ family, style });
+      }
+    }
+    reverseLocal = map;
+    return map;
+  }
+  function styleWeight(style) {
+    const k = normalizeFontKey2(style).replace(/italic|oblique/g, "");
+    const table = [
+      [/^(thin|hairline|w1)$/, 100],
+      [/^(extralight|ultralight|w2)$/, 200],
+      [/^(light|w3)$/, 300],
+      [/^(medium|w5)$/, 500],
+      [/^(semibold|demibold|semi|demi|w6)$/, 600],
+      [/^(bold|w7)$/, 700],
+      [/^(extrabold|ultrabold|w8)$/, 800],
+      [/^(black|heavy|w9)$/, 900]
+    ];
+    for (const [re, w] of table) if (re.test(k)) return w;
+    return 400;
+  }
+  var isItalic = (style) => /italic|oblique/i.test(style);
+  function closestStyle(styles, wanted) {
+    const key = normalizeFontKey2(wanted);
+    const same = styles.find((s) => normalizeFontKey2(s) === key);
+    if (same) return same;
+    const w = styleWeight(wanted);
+    const it = isItalic(wanted);
+    return [...styles].sort((a, b) => {
+      const da = Math.abs(styleWeight(a) - w) + (isItalic(a) === it ? 0 : 1e3);
+      const db = Math.abs(styleWeight(b) - w) + (isItalic(b) === it ? 0 : 1e3);
+      return da - db;
+    })[0];
+  }
+  function buildCatalog(available) {
+    const families = /* @__PURE__ */ new Map();
+    for (const f of available) {
+      const key = normalizeFontKey2(f.family);
+      let entry = families.get(key);
+      if (!entry) families.set(key, entry = { family: f.family, styles: [] });
+      if (!entry.styles.includes(f.style)) entry.styles.push(f.style);
+    }
+    return { index: buildFontIndex(available), families };
+  }
+  function suggestFont(postScriptName, sample, catalog) {
+    const parsed = parsePostScriptName(postScriptName);
+    const famKey = normalizeFontKey2(parsed.family).replace(/(psmt|mt|std|pro)$/, "");
+    let fam = catalog.families.get(famKey);
+    if (!fam && famKey.length >= 4) {
+      for (const [k, v] of catalog.families) {
+        if (k.startsWith(famKey) || famKey.startsWith(k)) {
+          fam = v;
+          break;
+        }
+      }
+    }
+    if (fam) return { family: fam.family, style: closestStyle(fam.styles, parsed.style) };
+    if (CJK_RE.test(sample) || CJK_RE.test(postScriptName)) {
+      for (const name of CJK_FALLBACK_FAMILIES) {
+        const f = catalog.families.get(normalizeFontKey2(name));
+        if (f) return { family: f.family, style: closestStyle(f.styles, parsed.style) };
+      }
+    }
+    const inter = catalog.families.get(normalizeFontKey2(DEFAULT_FONT.family));
+    if (inter) return { family: inter.family, style: closestStyle(inter.styles, parsed.style) };
+    const first = catalog.families.values().next();
+    return first.done ? null : { family: first.value.family, style: first.value.styles[0] };
+  }
+  function resolveFont(postScriptName, sample, catalog, saved) {
+    const m = matchFont(postScriptName, catalog.index, saved);
+    if (m.source !== "missing") return { postScriptName, font: m.font, source: m.source };
+    const candidates = localReverseMap().get(normalizeFontKey2(postScriptName)) ?? [];
+    for (const cand of candidates) {
+      const hit = catalog.index.byKey.get(normalizeFontKey2(cand.family + cand.style));
+      if (hit) return { postScriptName, font: hit, source: "local" };
+    }
+    const psStyle = parsePostScriptName(postScriptName).style;
+    for (const cand of candidates) {
+      const fam = catalog.families.get(normalizeFontKey2(cand.family));
+      if (fam) return { postScriptName, font: { family: fam.family, style: closestStyle(fam.styles, psStyle) }, source: "local" };
+    }
+    return { postScriptName, font: suggestFont(postScriptName, sample, catalog), source: "missing" };
+  }
+
+  // src/psd-import/main/index.ts
+  var importer = null;
+  function post(msg) {
+    figma.ui.postMessage(msg);
+  }
+  async function savedFontMap() {
+    return await figma.clientStorage.getAsync(FONT_MAP_KEY) ?? {};
+  }
+  async function resolveFonts(fonts) {
+    const available = (await figma.listAvailableFontsAsync()).map((f) => f.fontName);
+    const catalog = buildCatalog(available);
+    const fontMap = await savedFontMap();
+    post({
+      type: "psdi:fonts",
+      matches: fonts.map((f) => resolveFont(f.postScriptName, f.sample, catalog, fontMap)),
+      families: groupFamilies(available),
+      fontMap
+    });
+  }
+  async function selectNode(id) {
+    const node = await figma.getNodeByIdAsync(id);
+    if (!node || node.removed || node.type === "DOCUMENT" || node.type === "PAGE") {
+      figma.notify("\u8BE5\u56FE\u5C42\u5DF2\u4E0D\u5728\u6587\u4EF6\u4E2D\u3002");
+      return;
+    }
+    let page = node;
+    while (page && page.type !== "PAGE") page = page.parent;
+    if (page && page !== figma.currentPage) await figma.setCurrentPageAsync(page);
+    figma.currentPage.selection = [node];
+    figma.viewport.scrollAndZoomIntoView([node]);
+  }
+  async function handle(msg) {
+    switch (msg.type) {
+      case "psdi:init":
+        post({
+          type: "psdi:init",
+          settings: normalizeSettings(await figma.clientStorage.getAsync(SETTINGS_KEY)),
+          fontMap: await savedFontMap()
+        });
+        break;
+      case "psdi:save-settings":
+        await figma.clientStorage.setAsync(SETTINGS_KEY, normalizeSettings(msg.settings));
+        break;
+      case "psdi:save-font-map":
+        await figma.clientStorage.setAsync(FONT_MAP_KEY, msg.fontMap);
+        break;
+      case "psdi:debug-tree":
+        console.log(`[PSD\u2192Figma] \u89E3\u6790\u5F97\u5230\u7684\u56FE\u5C42\u6811
+${msg.text}`);
+        break;
+      case "psdi:resolve-fonts":
+        await resolveFonts(msg.fonts);
+        break;
+      case "psdi:import-begin": {
+        importer?.abort();
+        importer = null;
+        post({ type: "psdi:progress", done: 0, total: msg.totalLayers, label: "\u6B63\u5728\u52A0\u8F7D\u5B57\u4F53\u2026" });
+        const fonts = await loadFonts(msg.fonts, msg.skippedFonts);
+        importer = new Importer(msg.doc, msg.settings, msg.totalLayers, [...msg.preflight, ...fonts.report], fonts.resolved);
+        post({ type: "psdi:progress", done: 0, total: msg.totalLayers, label: "\u6B63\u5728\u653E\u7F6E\u56FE\u5C42\u2026" });
+        break;
+      }
+      case "psdi:layers-batch": {
+        if (!importer) throw new Error("\u5BFC\u5165\u5C1A\u672A\u5F00\u59CB\u3002");
+        importer.addBatch(msg.layers);
+        const { done, total } = importer;
+        post({ type: "psdi:progress", done, total, label: `\u6B63\u5728\u653E\u7F6E\u56FE\u5C42 ${done} / ${total}` });
+        post({ type: "psdi:batch-ack" });
+        break;
+      }
+      case "psdi:import-end": {
+        if (!importer) throw new Error("\u5BFC\u5165\u5C1A\u672A\u5F00\u59CB\u3002");
+        const report = importer.finish(msg.report);
+        importer = null;
+        post({ type: "psdi:report", report });
+        figma.notify(`PSD \u5BFC\u5165\u5B8C\u6210\uFF1A${report.imported} \u4E2A\u56FE\u5C42`);
+        break;
+      }
+      case "psdi:import-abort":
+        importer?.abort();
+        importer = null;
+        break;
+      case "psdi:select-node":
+        await selectNode(msg.nodeId);
+        break;
+    }
+  }
+  var queue = Promise.resolve();
+  function handleImportMessage(msg) {
+    if (typeof msg?.type !== "string" || !msg.type.startsWith(MSG_PREFIX)) return false;
+    const m = msg;
+    queue = queue.then(async () => {
+      try {
+        await handle(m);
+      } catch (err) {
+        console.error("[PSD\u2192Figma]", err);
+        if (m.type.startsWith("psdi:import") || m.type === "psdi:layers-batch") {
+          importer?.abort();
+          importer = null;
+        }
+        post({ type: "psdi:error", message: err instanceof Error ? err.message : String(err) });
+      }
+    });
+    return true;
+  }
+
   // src/code.ts
   figma.showUI(__html__, { width: 420, height: 640, themeColors: true });
-  var SETTINGS_KEY = "figma2psd-settings";
-  figma.clientStorage.getAsync(SETTINGS_KEY).then((settings) => {
+  var SETTINGS_KEY2 = "figma2psd-settings";
+  figma.clientStorage.getAsync(SETTINGS_KEY2).then((settings) => {
     if (settings) figma.ui.postMessage({ type: "settings", settings });
   }).catch(() => {
   });
@@ -14207,10 +15014,11 @@
   });
   updateSelection();
   figma.ui.onmessage = async (msg) => {
+    if (handleImportMessage(msg)) return;
     if (msg.type === "get-selection") {
       updateSelection();
     } else if (msg.type === "save-settings") {
-      figma.clientStorage.setAsync(SETTINGS_KEY, msg.settings).catch(() => {
+      figma.clientStorage.setAsync(SETTINGS_KEY2, msg.settings).catch(() => {
       });
     } else if (msg.type === "export-psd") {
       try {

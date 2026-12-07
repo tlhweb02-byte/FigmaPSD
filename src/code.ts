@@ -3,6 +3,7 @@
  */
 
 import { handleExportPSD } from './exporter';
+import { handleImportMessage } from './psd-import/main';
 
 figma.showUI(__html__, { width: 420, height: 640, themeColors: true });
 
@@ -52,6 +53,9 @@ figma.on("selectionchange", () => {
 updateSelection();
 
 figma.ui.onmessage = async (msg: any) => {
+  // PSD → Figma 导入的消息（psdi: 前缀）由独立模块处理
+  if (handleImportMessage(msg)) return;
+
   if (msg.type === "get-selection") {
     updateSelection();
   } else if (msg.type === "save-settings") {

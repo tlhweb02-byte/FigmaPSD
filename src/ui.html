@@ -627,6 +627,206 @@
       word-break: break-all;
     }
 
+    /* ---------------- 方向标签（Figma → PSD / PSD → Figma） ---------------- */
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2px;
+      margin: var(--s-3) var(--s-4) 0;
+      padding: 2px;
+      border-radius: var(--r-md);
+      background: var(--c-bg-secondary);
+    }
+    .tab {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 30px;
+      padding: 0 var(--s-2);
+      border: 0;
+      border-radius: var(--r-sm);
+      background: transparent;
+      font-size: var(--fs-sm);
+      font-weight: 600;
+      color: var(--c-text-secondary);
+      cursor: pointer;
+      transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+    }
+    .tab:hover { color: var(--c-text); }
+    .tab[aria-selected="true"] {
+      background: var(--c-bg);
+      color: var(--c-text);
+      box-shadow: 0 0 0 1px var(--c-border), 0 1px 2px rgba(0, 0, 0, 0.08);
+    }
+    .tab:disabled { cursor: not-allowed; opacity: 0.5; }
+    .tab .arrow { color: var(--c-text-tertiary); font-weight: 400; }
+
+    .panel {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ---------------- PSD 文件选择 ---------------- */
+    .dropzone {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: var(--s-2);
+      padding: var(--s-5) var(--s-4);
+      text-align: center;
+      border: 1px dashed var(--c-border);
+      border-radius: var(--r-lg);
+      color: var(--c-text-secondary);
+      cursor: pointer;
+      transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+    }
+    .dropzone:hover, .dropzone.dragover { background: var(--c-bg-hover); border-color: var(--c-focus); }
+    .dropzone:focus-within { outline: 2px solid var(--c-focus); outline-offset: 2px; }
+    .dropzone .empty-icon {
+      display: grid;
+      place-items: center;
+      width: 40px;
+      height: 40px;
+      border-radius: 999px;
+      background: var(--c-bg-secondary);
+      color: var(--c-icon-secondary);
+    }
+    .dropzone .empty-icon .icon { width: 20px; height: 20px; }
+    .dropzone strong { font-weight: 600; color: var(--c-text); }
+    .dropzone p { margin: 0; font-size: var(--fs-sm); }
+    .dropzone.is-disabled { pointer-events: none; opacity: 0.5; }
+
+    .file-card {
+      display: flex;
+      align-items: center;
+      gap: var(--s-3);
+      padding: var(--s-2) var(--s-3);
+      border: 1px solid var(--c-border);
+      border-radius: var(--r-lg);
+    }
+    .file-card > .icon { color: var(--c-icon-secondary); }
+    .file-card .text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .file-card .name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 500;
+    }
+    .file-card .meta {
+      font-size: var(--fs-sm);
+      color: var(--c-text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ---------------- 字体匹配 ---------------- */
+    .font-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      border: 1px solid var(--c-border);
+      border-radius: var(--r-lg);
+      max-height: 260px;
+      overflow-y: auto;
+    }
+    .font-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: var(--s-2) var(--s-3);
+    }
+    .font-row + .font-row { border-top: 1px solid var(--c-border); }
+    .font-row .head { display: flex; align-items: center; gap: var(--s-2); }
+    .font-row .ps {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-family: "SF Mono", Menlo, Consolas, monospace;
+      font-size: var(--fs-sm);
+      user-select: text;
+    }
+    .font-row .used { font-size: var(--fs-sm); color: var(--c-text-tertiary); }
+    .font-row .target { font-size: var(--fs-sm); color: var(--c-text-secondary); }
+    .font-row .pick { display: grid; grid-template-columns: 1fr 112px; gap: 6px; }
+    .font-row .remember {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: var(--fs-sm);
+      color: var(--c-text-secondary);
+      cursor: pointer;
+    }
+    .badge.ok { background: var(--c-success-bg); color: var(--c-success); }
+    .badge.warn { background: var(--c-warning-bg); color: var(--c-warning); }
+
+    .input, .select {
+      width: 100%;
+      min-width: 0;
+      min-height: 28px;
+      padding: 0 var(--s-2);
+      border: 1px solid var(--c-border);
+      border-radius: var(--r-sm);
+      background: var(--c-bg);
+      color: var(--c-text);
+      font-size: var(--fs-sm);
+      user-select: text;
+    }
+    .input:focus-visible, .select:focus-visible { outline: 2px solid var(--c-focus); outline-offset: 0; }
+    .input.invalid { border-color: var(--c-danger); }
+
+    /* ---------------- 预检 / 导入报告 ---------------- */
+    .report-counts { font-size: var(--fs-sm); color: var(--c-text-secondary); font-variant-numeric: tabular-nums; }
+    .report-group {
+      border: 1px solid var(--c-border);
+      border-radius: var(--r-lg);
+    }
+    .report-group + .report-group { margin-top: var(--s-2); }
+    .report-group summary {
+      display: flex;
+      align-items: center;
+      gap: var(--s-2);
+      min-height: 32px;
+      padding: 0 var(--s-3);
+      list-style: none;
+      font-size: var(--fs-sm);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .report-group summary::-webkit-details-marker { display: none; }
+    .report-group summary .chevron { margin-left: auto; transition: transform var(--dur) var(--ease-out); }
+    .report-group[open] summary .chevron { transform: rotate(180deg); }
+    .report-group.approximated summary > .icon { color: var(--c-warning); }
+    .report-group.skipped summary > .icon { color: var(--c-icon-secondary); }
+    .report-list {
+      list-style: none;
+      margin: 0;
+      padding: 0 var(--s-1) var(--s-1);
+      max-height: 220px;
+      overflow-y: auto;
+    }
+    .report-item {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      padding: 6px var(--s-2);
+      border: 0;
+      border-radius: var(--r-md);
+      background: transparent;
+      text-align: left;
+      font-size: var(--fs-sm);
+      user-select: text;
+    }
+    button.report-item { cursor: pointer; }
+    button.report-item:hover { background: var(--c-bg-hover); }
+    .report-item .layer { font-weight: 500; color: var(--c-text); word-break: break-all; }
+    .report-item .reason { color: var(--c-text-secondary); }
+
     @keyframes spin { to { transform: rotate(360deg); } }
     @keyframes fade-in {
       from { opacity: 0; transform: translateY(4px); }
@@ -662,6 +862,10 @@
       <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></symbol>
       <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
       <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></symbol>
+      <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></symbol>
+      <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
     </defs>
   </svg>
 
@@ -672,6 +876,13 @@
       <span class="version" id="version-label"></span>
     </header>
 
+    <nav class="tabs" role="tablist" aria-label="搬家方向">
+      <button type="button" class="tab" role="tab" id="tab-export" aria-selected="true" aria-controls="panel-export">Figma <span class="arrow">→</span> PSD</button>
+      <button type="button" class="tab" role="tab" id="tab-import" aria-selected="false" aria-controls="panel-import" tabindex="-1">PSD <span class="arrow">→</span> Figma</button>
+    </nav>
+
+    <!-- ================= Figma → PSD 导出 ================= -->
+    <div class="panel" id="panel-export" role="tabpanel" aria-labelledby="tab-export">
     <main class="app-body">
       <!-- 画板选择 -->
       <section aria-labelledby="sec-artboards">
@@ -778,10 +989,110 @@
         </button>
       </div>
     </footer>
+    </div>
+
+    <!-- ================= PSD → Figma 导入（逻辑见 src/psd-import/ui/panel.ts，构建时内联） ================= -->
+    <div class="panel" id="panel-import" role="tabpanel" aria-labelledby="tab-import" hidden>
+    <main class="app-body">
+      <section aria-labelledby="sec-psd-file">
+        <div class="section-head">
+          <h2 class="section-title" id="sec-psd-file">PSD 文件</h2>
+        </div>
+        <label class="dropzone" id="imp-dropzone">
+          <input type="file" id="imp-file-input" class="sr-only" accept=".psd,.psb,image/vnd.adobe.photoshop">
+          <span class="empty-icon" aria-hidden="true"><svg class="icon"><use href="#i-upload"/></svg></span>
+          <strong>点击选择或拖入 PSD / PSB 文件</strong>
+          <p>文件只在本机解析，不会上传；导入后在当前页面生成可编辑的图层</p>
+        </label>
+        <div class="file-card" id="imp-file-card" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#i-file"/></svg>
+          <span class="text">
+            <span class="name" id="imp-file-name"></span>
+            <span class="meta" id="imp-file-meta"></span>
+          </span>
+          <button type="button" class="btn btn-link" id="imp-change-file">更换</button>
+        </div>
+      </section>
+
+      <section aria-labelledby="sec-imp-fonts" id="imp-fonts-section" hidden>
+        <div class="section-head">
+          <h2 class="section-title" id="sec-imp-fonts">字体匹配</h2>
+          <span class="count" id="imp-fonts-count"></span>
+          <button type="button" class="btn btn-link" id="imp-rescan-fonts" style="margin-left:auto">重新检测</button>
+        </div>
+        <ul class="font-list" id="imp-font-list" aria-label="PSD 中使用的字体"></ul>
+        <datalist id="imp-family-list"></datalist>
+        <p class="helper">Figma 中找不到的字体已自动推荐替换字体，可修改；勾选「记住」后下次自动使用</p>
+      </section>
+
+      <div class="alert" id="imp-result" role="status" aria-live="polite" hidden></div>
+
+      <section aria-labelledby="sec-imp-report" id="imp-report" hidden>
+        <div class="section-head">
+          <h2 class="section-title" id="sec-imp-report">预检报告</h2>
+          <span class="report-counts" id="imp-report-counts"></span>
+          <button type="button" class="icon-btn" id="imp-copy-report" style="margin-left:auto" aria-label="复制报告" title="复制报告">
+            <svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>
+          </button>
+        </div>
+        <p class="helper" id="imp-report-hint" hidden>点击图层名可在画布中选中该图层</p>
+        <div id="imp-report-groups"></div>
+      </section>
+
+      <section aria-labelledby="sec-imp-settings">
+        <div class="section-head">
+          <h2 class="section-title" id="sec-imp-settings">导入选项</h2>
+        </div>
+        <fieldset id="imp-settings"></fieldset>
+      </section>
+
+      <details class="help">
+        <summary>
+          <svg class="icon" aria-hidden="true"><use href="#i-help"/></svg>
+          使用提示
+          <svg class="icon chevron" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+        </summary>
+        <ul>
+          <li>
+            <svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg>
+            <span>位图图层、组、画板、<b>形状（可编辑矢量）</b>、<b>文字（可编辑）</b>、图层蒙版 / 矢量蒙版 / 剪贴蒙版、投影和内阴影都会还原；调整图层、斜面浮雕、外发光等不会导入，会在报告中逐条列出原因。</span>
+          </li>
+          <li>
+            <svg class="icon" aria-hidden="true"><use href="#i-type"/></svg>
+            <span>文字需要 Figma 能用到对应字体；找不到时会推荐替换字体（中文文字优先推荐常见中文字体），也可以在列表中手动修改。</span>
+          </li>
+          <li>
+            <svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>
+            <span>CMYK、16 位文档可以导入但颜色会有偏差，需要准确颜色请先在 Photoshop 中转为 RGB / 8 位。PSD 导入能力移植自开源项目 <code>psd-bridge</code>（MIT）。</span>
+          </li>
+        </ul>
+      </details>
+    </main>
+
+    <footer class="action-bar">
+      <div class="progress-block" id="imp-progress-block" hidden>
+        <div class="progress-meta">
+          <span class="progress-title" id="imp-progress-title">准备导入…</span>
+          <span class="progress-pct" id="imp-progress-pct">0%</span>
+        </div>
+        <div class="progress-track" id="imp-progress-track" role="progressbar" aria-labelledby="imp-progress-title" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="progress-fill" id="imp-progress-fill"></div>
+        </div>
+      </div>
+      <div class="buttons">
+        <button type="button" class="btn btn-secondary" id="imp-cancel-btn" hidden>取消</button>
+        <button type="button" class="btn btn-primary" id="imp-import-btn" disabled title="Ctrl / ⌘ + Enter">
+          <span class="spinner" id="imp-spinner" aria-hidden="true" hidden></span>
+          <svg class="icon" id="imp-icon" aria-hidden="true"><use href="#i-upload"/></svg>
+          <span id="imp-import-label">请先选择 PSD 文件</span>
+        </button>
+      </div>
+    </footer>
+    </div>
   </div>
 
   <script>
-    const VERSION = 'v1.6.0';
+    const VERSION = 'v1.7.0';
     const $ = (id) => document.getElementById(id);
 
     const artboardList = $('artboard-list');
@@ -1137,7 +1448,7 @@
 
     // 快捷键：Ctrl / ⌘ + Enter 导出
     document.addEventListener('keydown', (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !exportBtn.disabled) {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !exportBtn.disabled && !$('panel-export').hidden) {
         e.preventDefault();
         startExport();
       }
@@ -1874,5 +2185,7 @@
       return { name: artboardName, data: new Uint8Array(psdBuffer) };
     }
   </script>
+  <!-- PSD → Figma 导入脚本：由 npm run build 打包 src/psd-import/ui/entry.ts 后替换下面的占位符 -->
+  <script>/*__PSD_IMPORT_BUNDLE__*/</script>
 </body>
 </html>

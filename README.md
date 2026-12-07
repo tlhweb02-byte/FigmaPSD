@@ -1,6 +1,9 @@
 # 浣客·图层搬家
 
-（原名 Figma2PSD-Pro）一个遵循高内聚、低耦合架构设计的专业级 Figma 导出 Photoshop PSD 插件。
+（原名 Figma2PSD-Pro）一个遵循高内聚、低耦合架构设计的 Figma ⇄ Photoshop 双向图层搬家插件：
+
+- **Figma → PSD**：把画板导出为分层 PSD，文字为可编辑的原生文字图层；
+- **PSD → Figma**（v1.7.0 新增）：把 PSD / PSB 导入为 Figma 中可编辑的图层（文字、形状、组、蒙版、阴影）。
 
 ## 项目架构与文件职责
 
@@ -10,6 +13,7 @@ Figma2PSD-Pro
 ├── manifest.json       # Figma 插件清单与权限配置
 ├── package.json        # NPM 构建脚本与依赖配置
 ├── tsconfig.json       # TypeScript 编译配置
+├── scripts/build.mjs   # 构建：打包 code.js，并把 PSD 导入的 UI 脚本内联进 ui.html
 │
 ├── src
 │   ├── code.ts         # Figma 主线程核心入口（初始化 UI 与监听选择状态）
@@ -19,12 +23,58 @@ Figma2PSD-Pro
 │   ├── layers.ts       # 树状图层解析（绝对坐标、递归嵌套、组关系判定、类型推断）
 │   ├── text.ts         # 文本节点转换（字体预加载、PS 字体名映射、原生 TySh 文本提取）
 │   ├── image.ts        # 位图转换（无损 Uint8Array -> Base64 编码管道）
-│   └── vector.ts       # 矢量/形状节点混合模式与坐标映射
+│   ├── vector.ts       # 矢量/形状节点混合模式与坐标映射
+│   └── psd-import      # PSD → Figma 导入（移植自开源项目 psd-bridge，MIT）
+│       ├── core/       # 与平台无关：PSD → 中间层模型（IR）、导入规划、颜色/渐变/路径/字体换算、消息协议
+│       ├── main/       # 主线程：字体匹配与加载、按批创建 Figma 节点（文字/形状/图片/蒙版/组/画板）
+│       └── ui/         # UI 端：导入面板、标签切换、像素解码与 PNG 编码（entry.ts 为打包入口）
 │
 ├── code.js             # 构建导出的 Figma 主线程可执行文件
 ├── ui.html             # Figma 前端 UI（内含 ag-psd PSD 合成逻辑）
 └── README.md           # 说明文档
 ```
+
+## PSD → Figma 导入（v1.7.0）
+
+插件顶部切换到「PSD → Figma」，选择或拖入 `.psd` / `.psb` 文件，确认字体后点「导入到 Figma」，
+PSD 会在当前页面生成一个 Frame（多画板 PSD 则每个画板一个顶层 Frame）。文件只在本机解析，不会上传。
+
+| Photoshop | Figma |
+| --- | --- |
+| 像素图层 | 图片填充的矩形，位置、不透明度、混合模式不变 |
+| 图层组 / 画板 | Group / 顶层 Frame（保留背景色、裁剪） |
+| 形状图层 | 可编辑矢量；未旋转的矩形、圆角矩形、椭圆变成原生矩形 / 椭圆（含圆角） |
+| 纯色 / 渐变（线性、径向、角度、菱形）/ 图案填充，描边 | 对应的 Figma 填充与描边（粗细、对齐、端点、转角、虚线） |
+| 文字图层 | 可编辑文字：字体、字号、颜色、字距、行距、下划线/删除线、大写，按样式段逐段还原；按 PSD 像素范围对齐位置 |
+| 图层蒙版 / 矢量蒙版 / 剪贴蒙版 | Figma 蒙版（亮度蒙版 / 矢量蒙版 / 以基底副本为蒙版的组） |
+| 投影、内阴影 | Figma 效果 |
+| 隐藏图层 | 导入后保持隐藏（可在选项中关闭导入） |
+
+**不会导入（会在报告中逐条列出原因）**：调整图层；斜面浮雕、外发光、内发光、光泽、颜色/渐变/图案叠加、
+描边等图层样式；Figma 没有的混合模式（改为正常）；变形文字、路径文字、直排文字（作为像素导入）；
+蒙版羽化与浓度；杂色渐变。智能对象作为一张平面图片导入。CMYK / 16 位文档可导入，但颜色会有偏差。
+
+**导入选项**（自动记忆）：可编辑文字、可编辑形状、导入隐藏图层、还原阴影、平铺图层。
+
+**字体匹配**：PSD 中记录的是字体的 PostScript 名（如 `SourceHanSansCN-Medium`），导入前按以下顺序匹配 Figma 中的字体：
+
+1. 按「族名 + 风格」归一化后直接匹配（`SourceHanSansCN-Medium` → Source Han Sans CN / Medium）；
+2. 用户上次「记住」的替换；
+3. 本机字体表反查：`src/font-map.ts`（导出功能用的本机字体 族名/风格 → PostScript 名 映射）反过来查，
+   可识别 `AgencyFB-Reg`、`MicrosoftYaHei-Bold` 这类族名与 PostScript 名不一致的字体；
+4. 仍找不到时标记为「需替换」并自动推荐：同族最接近的字重 → 中文文字推荐 PingFang SC / 思源黑体 / 微软雅黑等
+   → Inter。可以在列表中修改，勾选「记住」后下次自动使用。
+
+**导入报告**：导入前显示预检报告，导入后显示「近似还原 / 未导入」的图层清单，点击图层名可在画布中选中该图层，
+右上角可复制报告。导入过程可取消，取消或出错时不会在文件中留下半成品。
+
+**实现来源**：PSD 解析、导入规划与节点构建移植自 MIT 开源项目
+[psd-bridge](https://github.com/rhettjthomas/psd-bridge)（同样基于 ag-psd），源码位于 `src/psd-import/`，
+许可证见 `src/psd-import/LICENSE-psd-bridge`。本项目在其基础上做了汉化、接入本插件的界面与消息协议、
+增加本机字体表反查与替换字体推荐。
+
+**回归测试**：`node test-env/validate-psd-import.js`（Node 中用 Figma API 模拟跑完整导入流程：
+字体匹配、本插件导出的 PSD 往返导入、形状/蒙版/剪贴/阴影/多样式文字/隐藏层、多画板）。
 
 ## 核心设计与技术亮点
 
@@ -252,6 +302,8 @@ PS 面板中看到的数值一致，本项目采用以下换算：
 
 > 注意：PSD 合成发生在插件 UI 线程（`ui.html`），其中通过 CDN 加载 `ag-psd@31.0.2`，
 > `manifest.json` 已授权 `cdn.jsdelivr.net` 与 `unpkg.com` 网络访问。
+> v1.7.0 起 `ui.html` 还内联了同版本的 ag-psd（PSD 导入用），CDN 加载失败时导出也会自动改用内联版本。
+> **修改 `src/ui.html` 或 `src/psd-import/` 后请执行 `npm run build`**，它会重新生成根目录的 `code.js` 和 `ui.html`。
 
 ## 界面与交互（v1.6.0 UI/UX 升级）
 

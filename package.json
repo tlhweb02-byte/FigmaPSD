@@ -1,11 +1,11 @@
 {
   "name": "figma2psd-pro",
   "version": "1.0.0",
-  "description": "Figma to PSD Pro Exporter Plugin",
+  "description": "Figma ⇄ PSD 双向图层搬家插件（Figma 导出 PSD / PSD 导入 Figma）",
   "main": "code.js",
   "scripts": {
-    "build": "esbuild src/code.ts --bundle --outfile=code.js --target=es2020 && node -e \"require('fs').copyFileSync('src/ui.html','ui.html')\"",
-    "watch": "esbuild src/code.ts --bundle --outfile=code.js --target=es2020 --watch",
+    "build": "node scripts/build.mjs",
+    "watch": "node scripts/build.mjs --watch",
     "build:fonts": "powershell -ExecutionPolicy Bypass -File test-env/dump-fonts.ps1 && node test-env/extract-font-names.js && node test-env/generate-font-map.js",
     "typecheck": "tsc --noEmit -p ."
   },
