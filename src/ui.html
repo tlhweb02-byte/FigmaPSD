@@ -780,6 +780,24 @@
     .input:focus-visible, .select:focus-visible { outline: 2px solid var(--c-focus); outline-offset: 0; }
     .input.invalid { border-color: var(--c-danger); }
 
+    /* ---------------- 热更新提示条（src/update/ui.ts） ---------------- */
+    .update-bar {
+      display: flex;
+      align-items: center;
+      gap: var(--s-2);
+      padding: 6px var(--s-4);
+      border-bottom: 1px solid var(--c-border);
+      background: var(--c-bg-selected);
+      font-size: var(--fs-sm);
+      animation: fade-in var(--dur) var(--ease-out);
+    }
+    .update-bar[data-kind="warning"] { background: var(--c-warning-bg); }
+    .update-bar > .icon { color: var(--c-brand-text); }
+    .update-bar[data-kind="warning"] > .icon { color: var(--c-warning); }
+    .update-bar .text { flex: 1; min-width: 0; color: var(--c-text); }
+    .update-bar .btn-link { margin-left: 0; white-space: nowrap; text-decoration: none; }
+    .update-bar .spinner { width: 12px; height: 12px; color: var(--c-brand-text); }
+
     /* ---------------- rako.im 账号（登录后才能使用插件） ---------------- */
     /* 未登录 / 正在验证时只显示登录卡片，隐藏方向标签和两个面板 */
     .app:not([data-auth="in"]) > .tabs, .app:not([data-auth="in"]) > .panel,
@@ -950,6 +968,18 @@
         </button>
       </div>
     </header>
+
+    <!-- 热更新提示（src/update/ui.ts）：登录前后都显示 -->
+    <div class="update-bar" id="upd-bar" role="status" aria-live="polite" hidden>
+      <svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>
+      <span class="text" id="upd-text"></span>
+      <span class="spinner" id="upd-spinner" aria-hidden="true" hidden></span>
+      <button type="button" class="btn-link" id="upd-action" hidden>立即重启</button>
+      <a class="btn-link" id="upd-link" target="_blank" rel="noopener" hidden>前往下载</a>
+      <button type="button" class="icon-btn" id="upd-close" aria-label="关闭提示" title="关闭提示">
+        <svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>
+      </button>
+    </div>
 
     <!-- ================= rako.im 账号登录（src/account/ui.ts） ================= -->
     <main class="auth-gate" id="auth-gate">
@@ -1224,7 +1254,7 @@
   </div>
 
   <script>
-    const VERSION = 'v1.8.0';
+    const VERSION = 'v1.9.0';
     const $ = (id) => document.getElementById(id);
 
     const artboardList = $('artboard-list');

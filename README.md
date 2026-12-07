@@ -5,6 +5,28 @@
 - **Figma → PSD**：把画板导出为分层 PSD，文字为可编辑的原生文字图层；
 - **PSD → Figma**（v1.7.0 新增）：把 PSD / PSB 导入为 Figma 中可编辑的图层（文字、形状、组、蒙版、阴影）。
 - **Rako 账号登录**（v1.8.0 新增）：用 [rako.im](https://rako.im) 的账号登录后使用，与网站共用一套账号。
+- **热更新**（v1.9.0 新增）：已安装的插件打开时自动从 rako.im 下载新版本，不用重新下载安装包。
+
+## 热更新（v1.9.0）
+
+v1.9.0 起，已经安装的插件不用重新下载安装包就能更新：打开插件时自动检查 rako.im 上的最新版本，
+有新版本就在后台下载，提示条显示「新版本 vX 已就绪」，下次打开插件自动使用（也可以点「立即重启」）。
+**v1.8.0 及更早的版本没有这个功能，需要最后手动下载安装一次 v1.9.0。**
+
+- **原理**：`code.js` = 启动器（`src/loader.ts`）+ 内置版本（`src/code.ts` 的构建产物，包在 `__rakoBuiltinApp` 里）。
+  启动器每次打开插件时，在内置版本和 `figma.clientStorage` 里已下载的新版本中挑版本号更高的运行：
+  主线程代码用 `new Function('__html__', 代码)` 运行，界面 HTML 换成新版本的。
+- **下载**：界面（`src/update/ui.ts`）查询 `https://rako.im/api/plugin/update/figma2psd`（PIM 仓库 `plugin_api.py`），
+  下载 `app.js`（主线程代码）和 `ui.html`，按大小、SHA-256 和界面里的版本号校验后交给启动器保存。不需要登录，离线时不提示。
+- **发布新版本**：改 `src/ui.html` 里的 `VERSION` → `npm run build` → 提交推送 → 在 rako.im 服务器上运行同步脚本
+  `tools/sync_figma_plugins.py figma2psd`。同步完成后，所有人下次打开插件就会更新。
+  构建会生成 `app.js`（热更新下发的主线程代码，和 `code.js` 里内置的是同一份），要一起提交。
+- **不能热更新的情况**：`manifest.json` 有改动（如新增联网域名，启动器按 SHA-256 比对），或者新版本需要新的启动器
+  （`SOURCE.json` 里写 `min_loader`），插件只提示「需要重新下载安装」并链接到 rako.im/figma。
+- **出错保护**：新版本主线程代码一运行就报错，或者启动后界面一直没发回 `upd:hello`（下次打开时发现），
+  启动器自动删掉它、退回内置版本，并提示「新版本 vX 启动失败」；同一个版本不再重复下载。
+- **启动器装到用户电脑后就不会再变**，改 `src/loader.ts` 或 `src/update/protocol.ts` 要保持 `upd:` 消息兼容；
+  有不兼容的改动时把 `LOADER_VERSION` 加 1，并在网站的 `SOURCE.json` 里写 `min_loader`。
 
 ## Rako 账号登录（v1.8.0）
 
@@ -29,9 +51,10 @@ Figma2PSD-Pro
 ├── manifest.json       # Figma 插件清单与权限配置
 ├── package.json        # NPM 构建脚本与依赖配置
 ├── tsconfig.json       # TypeScript 编译配置
-├── scripts/build.mjs   # 构建：打包 code.js，并把 PSD 导入的 UI 脚本内联进 ui.html
+├── scripts/build.mjs   # 构建：app.js（主线程）、code.js（启动器 + 内置 app.js）、ui.html（内联 UI 脚本）
 │
 ├── src
+│   ├── loader.ts       # 启动器（热更新）：运行内置版本或已下载的新版本
 │   ├── code.ts         # Figma 主线程核心入口（初始化 UI 与监听选择状态）
 │   ├── ui.html         # 插件前端界面与 PSD 合成 JS（ag-psd 驱动，构建后复制到根目录）
 │   ├── exporter.ts     # 导出主流程控制（离屏快照、独立背景渲染、图层通信）
@@ -41,12 +64,14 @@ Figma2PSD-Pro
 │   ├── image.ts        # 位图转换（无损 Uint8Array -> Base64 编码管道）
 │   ├── vector.ts       # 矢量/形状节点混合模式与坐标映射
 │   ├── account         # rako.im 账号登录（protocol.ts 消息、main.ts 令牌存储、ui.ts 登录界面）
+│   ├── update          # 热更新（protocol.ts 与启动器的消息、ui.ts 检查下载与提示条）
 │   └── psd-import      # PSD → Figma 导入（移植自开源项目 psd-bridge，MIT）
 │       ├── core/       # 与平台无关：PSD → 中间层模型（IR）、导入规划、颜色/渐变/路径/字体换算、消息协议
 │       ├── main/       # 主线程：字体匹配与加载、按批创建 Figma 节点（文字/形状/图片/蒙版/组/画板）
 │       └── ui/         # UI 端：导入面板、标签切换、像素解码与 PNG 编码（entry.ts 为打包入口）
 │
-├── code.js             # 构建导出的 Figma 主线程可执行文件
+├── code.js             # 构建导出的 Figma 主线程可执行文件（启动器 + 内置版本）
+├── app.js              # 构建导出的主线程代码（热更新下发用，与 code.js 内置的相同）
 ├── ui.html             # Figma 前端 UI（内含 ag-psd PSD 合成逻辑）
 └── README.md           # 说明文档
 ```

@@ -1,3 +1,5 @@
+(function () {
+function __rakoBuiltinApp(__html__) {
 "use strict";
 (() => {
   // src/layers.ts
@@ -15059,4 +15061,122 @@ ${msg.text}`);
       }
     }
   };
+})();
+
+}
+"use strict";
+(() => {
+  // src/update/protocol.ts
+  var LOADER_VERSION = 1;
+  function compareVersions(a, b) {
+    const pa = a.replace(/^v/, "").split(".").map((n) => parseInt(n, 10) || 0);
+    const pb = b.replace(/^v/, "").split(".").map((n) => parseInt(n, 10) || 0);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+      const d = (pa[i] || 0) - (pb[i] || 0);
+      if (d) return d;
+    }
+    return 0;
+  }
+
+  // src/loader.ts
+  var PKG_KEY = "rako-update";
+  var BOOT_KEY = "rako-update-boot";
+  var MAX_SIZE = 8 * 1024 * 1024;
+  var VERSION_RE = /^\d+\.\d+\.\d+$/;
+  function isPackage(v) {
+    const p = v;
+    return !!p && typeof p.version === "string" && VERSION_RE.test(p.version) && typeof p.app === "string" && typeof p.ui === "string" && p.app.length > 0 && p.ui.length > 0 && p.app.length <= MAX_SIZE && p.ui.length <= MAX_SIZE;
+  }
+  var storage = figma.clientStorage;
+  var launched = false;
+  var safe = (p, fallback) => p.catch(() => fallback);
+  async function boot() {
+    const [stored, bootRec] = await Promise.all([
+      safe(storage.getAsync(PKG_KEY), void 0),
+      safe(storage.getAsync(BOOT_KEY), void 0)
+    ]);
+    let pkg = isPackage(stored) && compareVersions(stored.version, "1.9.0") > 0 ? stored : null;
+    let fallback;
+    if (pkg && bootRec && bootRec.version === pkg.version && bootRec.ok === false) {
+      fallback = pkg.version;
+      pkg = null;
+    }
+    if (!pkg && stored !== void 0) {
+      await safe(storage.deleteAsync(PKG_KEY), void 0);
+      await safe(storage.deleteAsync(BOOT_KEY), void 0);
+    }
+    const env = {
+      loader: LOADER_VERSION,
+      builtin: "1.9.0",
+      running: "1.9.0",
+      source: "builtin",
+      cached: pkg ? pkg.version : null,
+      manifest: "b121020faf735f7962f6ee5ce6ba972a6e23964fc42fb9181824013d7b93fb15",
+      fallback
+    };
+    let started = false;
+    if (pkg) {
+      await safe(storage.setAsync(BOOT_KEY, { version: pkg.version, ok: false }), void 0);
+      try {
+        const run = new Function("__html__", pkg.app);
+        launched = true;
+        run(pkg.ui);
+        started = true;
+        env.running = pkg.version;
+        env.source = "update";
+      } catch (err) {
+        console.error("[\u70ED\u66F4\u65B0] \u65B0\u7248\u672C\u542F\u52A8\u5931\u8D25\uFF0C\u6539\u7528\u5185\u7F6E\u7248\u672C", err);
+        env.fallback = pkg.version;
+        env.cached = null;
+        await safe(storage.deleteAsync(PKG_KEY), void 0);
+        await safe(storage.deleteAsync(BOOT_KEY), void 0);
+      }
+    }
+    if (!started) {
+      launched = true;
+      __rakoBuiltinApp(__html__);
+    }
+    listen(env);
+  }
+  function listen(env) {
+    const post = (msg) => figma.ui.postMessage(msg);
+    figma.ui.on("message", (msg) => {
+      if (!msg || typeof msg.type !== "string" || !msg.type.startsWith("upd:")) return;
+      if (msg.type === "upd:hello") {
+        if (env.source === "update") storage.setAsync(BOOT_KEY, { version: env.running, ok: true }).catch(() => {
+        });
+        post({ type: "upd:env", env });
+      } else if (msg.type === "upd:store") {
+        const pkg = msg.pkg;
+        if (!isPackage(pkg)) {
+          post({ type: "upd:store-failed", message: "\u65B0\u7248\u672C\u6587\u4EF6\u4E0D\u5B8C\u6574" });
+          return;
+        }
+        storage.setAsync(PKG_KEY, { version: pkg.version, app: pkg.app, ui: pkg.ui }).then(() => storage.deleteAsync(BOOT_KEY)).then(() => {
+          env.cached = pkg.version;
+          post({ type: "upd:stored", version: pkg.version });
+        }).catch((err) => post({ type: "upd:store-failed", message: "\u4FDD\u5B58\u65B0\u7248\u672C\u5931\u8D25\uFF1A" + (err?.message || err) }));
+      } else if (msg.type === "upd:restart") {
+        figma.closePlugin(env.cached ? `\u5DF2\u66F4\u65B0\u5230 v${env.cached}\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u63D2\u4EF6\uFF08\u2325\u2318P / Ctrl+Alt+P \u53EF\u5FEB\u901F\u91CD\u65B0\u8FD0\u884C\uFF09` : void 0);
+      } else if (msg.type === "upd:reset") {
+        Promise.all([storage.deleteAsync(PKG_KEY), storage.deleteAsync(BOOT_KEY)]).catch(() => {
+        }).then(() => {
+          env.cached = null;
+          post({ type: "upd:env", env });
+        });
+      }
+    });
+  }
+  boot().catch((err) => {
+    console.error("[\u70ED\u66F4\u65B0] \u542F\u52A8\u5668\u51FA\u9519", err);
+    if (launched) return;
+    launched = true;
+    try {
+      __rakoBuiltinApp(__html__);
+    } catch (e) {
+      figma.closePlugin("\u63D2\u4EF6\u542F\u52A8\u5931\u8D25\uFF1A" + (e?.message || e));
+    }
+  });
+})();
+
 })();
