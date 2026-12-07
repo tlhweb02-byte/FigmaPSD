@@ -301,7 +301,7 @@ function readText(t: LayerTextData): IRText {
   const box = t.boxBounds;
   const apply = (x: number, y: number) => ({ x: tf[0] * x + tf[2] * y + tf[4], y: tf[1] * x + tf[3] * y + tf[5] });
   const origin = kind === 'box' && box ? apply(box[0], box[1]) : apply(0, 0);
-  const warped = (!!t.warp?.style && t.warp.style !== 'none') || !!t.textPath;
+  const warped = (!!t.warp?.style && t.warp.style !== 'none') || isOnPathText(t);
 
   return {
     content,
@@ -317,6 +317,17 @@ function readText(t: LayerTextData): IRText {
     vertical: t.orientation === 'vertical',
     warnings: [...warnings],
   };
+}
+
+/**
+ * 是否为路径文字（本项目修正，原版 psd-bridge 以 `!!t.textPath` 判断）。
+ *
+ * Photoshop 在引擎数据 TextFrameSet 里为每个文字框都记一条（点文字、段落文字、路径文字都有），
+ * ag-psd 读取时把它们一律写进 `text.textPath`。因此真实 PS 文件里几乎所有文字图层都带 textPath，
+ * 不能据此判断——否则所有文字都会被当作路径文字栅格化。只有框类型为 2（沿路径排列）才是路径文字。
+ */
+export function isOnPathText(t: LayerTextData): boolean {
+  return t.textPath?.data?.type === 2;
 }
 
 function alignOf(j: string): IRText['align'] {

@@ -394,6 +394,44 @@ async function testArtboards() {
   check(bc && bc.x === 10 && bc.y === 20, `画板内图层应换算为画板内坐标 (10,20)，得到 (${bc?.x},${bc?.y})`);
 }
 
+// =====================================================================
+// 5. 真实 PS 文件的文字框数据（TextFrameSet → text.textPath）
+//    Photoshop 为点文字、段落文字、路径文字都会记录文字框，ag-psd 一律写到 textPath；
+//    只有路径文字（type 2）才应栅格化，否则真实 PSD 的文字全部变成图片。
+// =====================================================================
+function testTextFrames() {
+  console.log('▶ 真实 PS 文字框（textPath）');
+  const textLayer = (name: string, type: number | undefined, shapeType: 'point' | 'box') =>
+    ({
+      name,
+      left: 10,
+      top: 10,
+      right: 110,
+      bottom: 40,
+      text: {
+        text: name,
+        transform: [1, 0, 0, 1, 10, 34],
+        shapeType,
+        boxBounds: shapeType === 'box' ? [0, 0, 100, 30] : undefined,
+        style: { font: { name: 'SourceHanSansCN-Medium' }, fontSize: 24 },
+        warp: { style: 'none', value: 0, perspective: 0, perspectiveOther: 0, rotate: 'horizontal' },
+        textPath: type === undefined ? undefined : { data: { type, frameMatrix: [1, 0, 0, 1, 0, 0], textRange: [-1, -1], pathData: {} } },
+      },
+    }) as Layer;
+  const psd = {
+    width: 200,
+    height: 100,
+    children: [textLayer('点文字', 0, 'point'), textLayer('段落文字', 1, 'box'), textLayer('路径文字', 2, 'point'), textLayer('无文字框', undefined, 'point')],
+  } as Psd;
+  const { doc } = psdToIR(psd, 'frames.psd');
+  const plan = planImport(doc, DEFAULT_SETTINGS);
+  const action = (n: string) => plan.layers.find((l) => l.name === n)?.action;
+  check(action('点文字') === 'text', `点文字（type 0）应为可编辑文字，得到 ${action('点文字')}`);
+  check(action('段落文字') === 'text', `段落文字（type 1）应为可编辑文字，得到 ${action('段落文字')}`);
+  check(action('无文字框') === 'text', `没有文字框数据时应为可编辑文字，得到 ${action('无文字框')}`);
+  check(action('路径文字') === 'raster', `路径文字（type 2）应作为像素导入，得到 ${action('路径文字')}`);
+}
+
 async function main() {
   enableCmykReading();
   // Node 没有 canvas：像素解码只需要 ImageData 容器，createCanvas 不应被调用
@@ -404,6 +442,7 @@ async function main() {
     (width, height) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) }) as ImageData,
   );
   testFonts();
+  testTextFrames();
   const sample = await testRoundTrip('sample-output.psd');
   console.log(dump(sample).replace(/^/gm, '    '));
   await testRoundTrip('test-env/out/position-cjk-center.psd');
